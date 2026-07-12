@@ -18,6 +18,7 @@ for path in \
     manifests/inputs.json \
     manifests/seed-contract.json \
     rootfs/init \
+    scripts/AGENTS.md \
     scripts/build_guest.sh \
     scripts/seed_artifact.py \
     scripts/publish_seed.sh \

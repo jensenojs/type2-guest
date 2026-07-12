@@ -18,6 +18,7 @@ type2-guest/
 ├── manifests/inputs.json             # 已观察seed和组装输入的唯一声明
 ├── rootfs/init                       # 固定1.5B guest入口
 ├── scripts/
+│   ├── AGENTS.md                     # 脚本入口、输入输出和证据边界
 │   ├── build_guest.sh                # 只组装声明输入
 │   ├── verify_guest.sh               # 验证最终文件事实
 │   └── verify_source_checkout.sh     # CNB source probe

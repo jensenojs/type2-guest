@@ -26,5 +26,5 @@ $:
         - name: pull and verify fixed 1.5B guest seed
           script: |
             ORAS_RUNTIME=docker bash scripts/pull_seed.sh \
-              manifests/artifacts/fixed-1p5b-seed.candidate.json \
+              manifests/artifacts/fixed-1p5b-seed.json \
               "$PWD/.work/seed/fresh-pull"

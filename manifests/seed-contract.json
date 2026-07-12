@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "component": "type2-guest",
+  "seed": "fixed-1p5b",
+  "source_repository": "https://cnb.cool/gevico.online/jensen/type2-guest.git",
+  "artifact_repository": "docker.cnb.cool/gevico.online/jensen/type2-guest",
+  "oras_image": "ghcr.io/oras-project/oras@sha256:a4c54befd87d0366e0ba3ac3a9536a5288c8a3735acd3b635cdace59a2c559c8",
+  "artifact_type": "application/vnd.gevico.cxl.component.v1",
+  "archive_media_type": "application/vnd.gevico.cxl.component.layer.v1.tar+zstd",
+  "manifest_media_type": "application/vnd.gevico.cxl.component.manifest.v1+json",
+  "payload_policy": "observed-local-seed-files-only",
+  "archive": "gnu-tar-posix-sparse+zstd-t1-10"
+}

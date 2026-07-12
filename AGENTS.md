@@ -40,3 +40,7 @@ opaque seed尚无远端digest。不得从本地build目录猜测其构造输入�
 - discovery、tiny `1234`、固定1.5B输出一致、Kimi correctness和tps必须由cxl-lab的独立运行任务证明。
 
 Kimi六分片始终由`cxl-models`恢复并以只读路径提供给guest；禁止复制进本仓、rootfs seed或guest OCI。
+
+## Opaque Seed Migration
+
+`docs/specs/guest-seed-artifact.md`定义固定1.5B已验证三文件的临时迁移合同。`publish_seed.sh`只在发布机上接收显式文件路径，重新计算身份并发布双blob OCI；`pull_seed.sh`只按digest恢复。该seed用于CNB TCG迁移探针，不能替代后续可重建guest。

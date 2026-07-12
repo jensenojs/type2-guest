@@ -57,10 +57,9 @@ python3 "$ROOT/scripts/seed_artifact.py" create-manifest \
 
 find "$STAGE" -mindepth 1 -maxdepth 1 -type f -printf '%P\0' | LC_ALL=C sort -z > "$WORK/archive-files.list"
 for run in 1 2; do
-    tar --format=posix --sparse --hard-dereference --directory="$STAGE" --no-recursion \
+    tar --format=gnu --sparse --hard-dereference --directory="$STAGE" --no-recursion \
         --mtime=@0 --owner=0 --group=0 --numeric-owner \
-        --pax-option=delete=atime,delete=ctime --null \
-        --files-from="$WORK/archive-files.list" \
+        --null --files-from="$WORK/archive-files.list" \
         -cf "$WORK/seed-${run}.tar"
     zstd -q -T1 -10 -f "$WORK/seed-${run}.tar" -o "$WORK/seed-${run}.tar.zst"
 done

@@ -9,5 +9,5 @@
   "archive_media_type": "application/vnd.gevico.cxl.component.layer.v1.tar+zstd",
   "manifest_media_type": "application/vnd.gevico.cxl.component.manifest.v1+json",
   "payload_policy": "observed-local-seed-files-only",
-  "archive": "gnu-tar-posix-sparse+zstd-t1-10"
+  "archive": "gnu-tar-sparse+zstd-t1-10"
 }

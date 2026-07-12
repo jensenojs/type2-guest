@@ -55,7 +55,7 @@ tag只用于push。任何消费者必须使用`repository@sha256:...`。
 ## 最小接口约束
 
 - 复用CXLMemSim已验证的双blob OCI envelope和固定ORAS image digest。
-- archive启用GNU tar sparse处理，避免把ext4空洞扩展成无意义数据。
+- archive使用GNU sparse格式，避免POSIX/PAX sparse把tar进程PID写入`GNUSparseFile.<pid>`并破坏可重复性，同时避免把ext4空洞扩展成无意义数据。消费环境固定GNU tar，因此不增加第二种归档格式。
 - manifest必须写`provenance=observed-local-seed`和不可重建边界。
 - publish不改变源文件；工作目录和归档不进入Git。
 - ORAS容器运行时必须显式选择：Fedora使用Podman和独立auth file，CNB使用Docker service；禁止失败后自动切换。

@@ -40,15 +40,36 @@ PY
 readonly ORAS_IMAGE=${contract[1]}
 
 mkdir -p "$WORK/blobs" "$WORK/extracted"
-readonly ORAS_BIN=$WORK/oras
-oras_container=$(docker create "$ORAS_IMAGE")
-trap 'if [[ -n ${oras_container:-} ]]; then docker rm -f "$oras_container" >/dev/null 2>&1 || true; fi' EXIT
-docker cp "${oras_container}:/bin/oras" "$ORAS_BIN"
-docker rm "$oras_container" >/dev/null
+readonly ORAS_RUNTIME=${ORAS_RUNTIME:?set ORAS_RUNTIME to podman or docker}
+declare -a ORAS
 oras_container=
-chmod +x "$ORAS_BIN"
+case "$ORAS_RUNTIME" in
+    docker)
+        command -v docker >/dev/null || { echo 'error: docker is required' >&2; exit 1; }
+        readonly ORAS_BIN=$WORK/oras
+        oras_container=$(docker create "$ORAS_IMAGE")
+        trap 'if [[ -n ${oras_container:-} ]]; then docker rm -f "$oras_container" >/dev/null 2>&1 || true; fi' EXIT
+        docker cp "${oras_container}:/bin/oras" "$ORAS_BIN"
+        docker rm "$oras_container" >/dev/null
+        oras_container=
+        chmod +x "$ORAS_BIN"
+        ORAS=("$ORAS_BIN")
+        ;;
+    podman)
+        command -v podman >/dev/null || { echo 'error: podman is required' >&2; exit 1; }
+        readonly REGISTRY_AUTH_FILE=${REGISTRY_AUTH_FILE:?REGISTRY_AUTH_FILE is required for podman}
+        [[ -f $REGISTRY_AUTH_FILE ]] || { echo 'error: registry auth file does not exist' >&2; exit 1; }
+        ORAS=(podman run --rm --user 0 --http-proxy=false --security-opt label=disable
+            -v "$WORK:/workspace" -v "$REGISTRY_AUTH_FILE:/root/.docker/config.json:ro"
+            -w /workspace "$ORAS_IMAGE")
+        ;;
+    *)
+        echo "error: unsupported ORAS_RUNTIME: $ORAS_RUNTIME" >&2
+        exit 1
+        ;;
+esac
 
-"$ORAS_BIN" pull "$REPOSITORY@$DIGEST" --output "$WORK/blobs"
+(cd "$WORK" && "${ORAS[@]}" pull "$REPOSITORY@$DIGEST" --output blobs)
 mapfile -t blobs < <(find "$WORK/blobs" -mindepth 1 -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
 [[ ${#blobs[@]} -eq 2 ]]
 [[ ${blobs[0]} == guest-seed.tar.zst && ${blobs[1]} == manifest.json ]]

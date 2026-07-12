@@ -25,6 +25,6 @@ $:
       stages:
         - name: pull and verify fixed 1.5B guest seed
           script: |
-            bash scripts/pull_seed.sh \
+            ORAS_RUNTIME=docker bash scripts/pull_seed.sh \
               manifests/artifacts/fixed-1p5b-seed.candidate.json \
               "$PWD/.work/seed/fresh-pull"

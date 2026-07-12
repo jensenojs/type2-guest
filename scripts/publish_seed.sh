@@ -20,7 +20,7 @@ readonly SOURCE_COMMIT=$(git -C "$ROOT" rev-parse HEAD)
     echo 'error: source checkout is dirty' >&2
     exit 1
 }
-for command in python3 tar zstd sha256sum cmp docker git find sort ln; do
+for command in python3 tar zstd sha256sum cmp git find sort ln; do
     command -v "$command" >/dev/null 2>&1 || {
         echo "error: missing command: $command" >&2
         exit 1
@@ -71,20 +71,41 @@ tar --use-compress-program=unzstd -tf "$WORK/guest-seed.tar.zst" | LC_ALL=C sort
 printf 'bzImage\ninitrd.cpio.gz\npayload.ext4\n' | LC_ALL=C sort > "$WORK/expected.names"
 cmp "$WORK/archive.names" "$WORK/expected.names"
 
-readonly ORAS_BIN=$WORK/oras
-oras_container=$(docker create "$ORAS_IMAGE")
-trap 'if [[ -n ${oras_container:-} ]]; then docker rm -f "$oras_container" >/dev/null 2>&1 || true; fi' EXIT
-docker cp "${oras_container}:/bin/oras" "$ORAS_BIN"
-docker rm "$oras_container" >/dev/null
+readonly ORAS_RUNTIME=${ORAS_RUNTIME:?set ORAS_RUNTIME to podman or docker}
+declare -a ORAS
 oras_container=
-chmod +x "$ORAS_BIN"
-"$ORAS_BIN" version
+case "$ORAS_RUNTIME" in
+    docker)
+        command -v docker >/dev/null || { echo 'error: docker is required' >&2; exit 1; }
+        readonly ORAS_BIN=$WORK/oras
+        oras_container=$(docker create "$ORAS_IMAGE")
+        trap 'if [[ -n ${oras_container:-} ]]; then docker rm -f "$oras_container" >/dev/null 2>&1 || true; fi' EXIT
+        docker cp "${oras_container}:/bin/oras" "$ORAS_BIN"
+        docker rm "$oras_container" >/dev/null
+        oras_container=
+        chmod +x "$ORAS_BIN"
+        ORAS=("$ORAS_BIN")
+        ;;
+    podman)
+        command -v podman >/dev/null || { echo 'error: podman is required' >&2; exit 1; }
+        readonly REGISTRY_AUTH_FILE=${REGISTRY_AUTH_FILE:?REGISTRY_AUTH_FILE is required for podman}
+        [[ -f $REGISTRY_AUTH_FILE ]] || { echo 'error: registry auth file does not exist' >&2; exit 1; }
+        ORAS=(podman run --rm --user 0 --http-proxy=false --security-opt label=disable
+            -v "$WORK:/workspace" -v "$REGISTRY_AUTH_FILE:/root/.docker/config.json:ro"
+            -w /workspace "$ORAS_IMAGE")
+        ;;
+    *)
+        echo "error: unsupported ORAS_RUNTIME: $ORAS_RUNTIME" >&2
+        exit 1
+        ;;
+esac
+"${ORAS[@]}" version
 
 tag_id=${CNB_BUILD_ID:-local}
 tag_id=${tag_id//[^a-zA-Z0-9_.-]/-}
 readonly TAG="candidate-${tag_id}-${SOURCE_COMMIT:0:12}"
 readonly REFERENCE=${REPOSITORY}:${TAG}
-(cd "$WORK" && "$ORAS_BIN" push "$REFERENCE" \
+(cd "$WORK" && "${ORAS[@]}" push "$REFERENCE" \
     --artifact-type "$ARTIFACT_TYPE" \
     "guest-seed.tar.zst:${ARCHIVE_MEDIA_TYPE}" \
     "manifest.json:${MANIFEST_MEDIA_TYPE}" \

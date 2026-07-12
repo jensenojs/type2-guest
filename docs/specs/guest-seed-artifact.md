@@ -58,6 +58,7 @@ tag只用于push。任何消费者必须使用`repository@sha256:...`。
 - archive启用GNU tar sparse处理，避免把ext4空洞扩展成无意义数据。
 - manifest必须写`provenance=observed-local-seed`和不可重建边界。
 - publish不改变源文件；工作目录和归档不进入Git。
+- ORAS容器运行时必须显式选择：Fedora使用Podman和独立auth file，CNB使用Docker service；禁止失败后自动切换。
 - pull在解包前要求外层只有archive与manifest，archive内只有三个普通文件。
 - fresh pull失败不得写正式artifact manifest。
 - Kimi模型不进入seed；当前payload只用于固定1.5B迁移探针。

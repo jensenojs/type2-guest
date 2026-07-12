@@ -13,6 +13,7 @@ for path in \
     README.md \
     docs/specs/guest-artifact.md \
     docs/evidence/local-seed-inventory.md \
+    docs/evidence/cloud-source-migration.md \
     manifests/inputs.json \
     rootfs/init \
     scripts/build_guest.sh \

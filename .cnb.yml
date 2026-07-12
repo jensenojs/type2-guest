@@ -1,0 +1,13 @@
+$:
+  api_trigger_source_probe:
+    - git:
+        submodules: false
+        lfs: false
+      runner:
+        cpus: 2
+      docker:
+        image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:8732c435c97964f2ba95b42fbbcaf79b3c23feffc3b1f7683531917122f4f59e
+      stages:
+        - name: verify type2 guest source checkout
+          script: |
+            bash scripts/verify_source_checkout.sh

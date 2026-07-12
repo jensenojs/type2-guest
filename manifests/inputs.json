@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "tiny_replay": {
+    "status": "observed-local-lfs-only",
+    "provenance": {
+      "repository": "gevico.online/jensen/cxl-lab",
+      "commit": "23f4123",
+      "manifest": "manifests/artifacts/type2-tiny-guest.json"
+    },
+    "files": {
+      "kernel": {
+        "path": "bzImage",
+        "size": 16539840,
+        "sha256": "f0ef6e3ef98eb068d88fefe20d1399c26c93917417a08ddcf914b60472c400ee"
+      },
+      "kernel_config": {
+        "path": "kernel.config",
+        "size": 293395,
+        "sha256": "4125e9d9f00bbd4244b6dfef0801bc841b9b880b5fb47544cfa8eaa365d132ea"
+      },
+      "initrd": {
+        "path": "initrd.cpio.gz",
+        "size": 10762098,
+        "sha256": "d50e9baca2e0dcf8e568d0a5087ea879a2b02fcb5a8bcfbab94e3e2077f2bdc8"
+      },
+      "payload": {
+        "path": "payload.ext4",
+        "size": 4294967296,
+        "sha256": "087cbe2801fee533739ea262aeaa3891cad39bba60747aadd8a7af77e783c9b1"
+      }
+    }
+  },
+  "assemblies": {
+    "fixed_1p5b": {
+      "status": "validated-local-opaque-seed",
+      "captured_by_source_commits": {
+        "cxlmemsim": "4910c7cf2c813698952857f20988ac66dae7fe9d",
+        "qemu_cxl_type2": "49b1a4e0edd7e1605975292fd62b85d2942db80b",
+        "concordia": "e680a2ecc9cf10a06e664c5b599e23b72582d24b",
+        "linux_cxl_type2": "974621ca7a275580045480fb0f35aa4b2d2c5f46"
+      },
+      "inputs": {
+        "kernel": {
+          "size": 16539840,
+          "sha256": "f0ef6e3ef98eb068d88fefe20d1399c26c93917417a08ddcf914b60472c400ee",
+          "config_sha256": "4125e9d9f00bbd4244b6dfef0801bc841b9b880b5fb47544cfa8eaa365d132ea"
+        },
+        "base_initrd": {
+          "size": 10764907,
+          "sha256": "03a54276ff0c08cbff40c882341649cddce08cda67a3efea08560fde8498a225",
+          "reconstruction": "unknown"
+        },
+        "base_payload": {
+          "size": 4294967296,
+          "sha256": "7fd1ac5f6aa203ed9f0165ee9022ffb63b42fcbb6627463bdc91b642fb08c5e4",
+          "reconstruction": "unknown"
+        },
+        "guest_shim": {
+          "size": 88808,
+          "sha256": "e7cf959afe7fe491cdeb5f59b3a5ddbfe5bf346ffda74b66178720c9476453c0"
+        },
+        "init": {
+          "path": "rootfs/init",
+          "size": 1819,
+          "sha256": "7b7643c2125f8bfce0cc68faf106a462c529e20b6b1146636ff1c4b96532608c"
+        }
+      },
+      "validated_outputs": {
+        "initrd": {
+          "size": 10764466,
+          "sha256": "ed07fe2483390d6baa56237acce12f40c054f6c8fd512ac702a06bfd097acbe3"
+        },
+        "payload": {
+          "size": 4294967296,
+          "sha256": "48fa90ab9d2d566f3162c0f9cb241a7fd73b36e18d765a58ca167c1176ac3eb4"
+        },
+        "model_stdout_sha256": "56cfd9602072faffe70bd22b9815462792654b948233662a920dd4851a2228c1"
+      }
+    }
+  },
+  "external_models": {
+    "kimi_k2_6_iq1_m": {
+      "repository": "gevico.online/jensen/cxl-models",
+      "commit": "b3abb005f46a9439b8073e077ec4de66b370a9c8",
+      "included_in_guest": false
+    }
+  }
+}

@@ -1,3 +1,7 @@
+---
+status: completed
+---
+
 # Type-2 guest组装与制品边界
 
 ## 问题与范围

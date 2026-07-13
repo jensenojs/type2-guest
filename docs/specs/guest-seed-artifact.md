@@ -1,3 +1,7 @@
+---
+status: completed
+---
+
 # 固定1.5B guest迁移seed
 
 ## 目的

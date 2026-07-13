@@ -8,7 +8,7 @@
 
 ## Source Authority
 
-本仓在`cxl-lab`的有效控制ref切换到本仓exact commit前是candidate。切换后，CNB `gevico.online/jensen/type2-guest`为primary，GitHub `jensenojs/type2-guest`保存同SHA公开镜像。两个远端不能独立产生历史。
+CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2-guest`保存同SHA公开镜像。两个远端不能独立产生历史；跨组件运行只消费cxl-lab source lock声明的exact source。
 
 ## Input Model
 
@@ -17,7 +17,7 @@
 - `tiny_replay`保存cxl-lab历史LFS指针对应的四个已观察文件身份，只证明本地tiny现场。
 - `fixed_1p5b`保存最终本地1.5B run使用的kernel、opaque base initrd、opaque base payload、guest shim和组装输出身份。
 
-opaque seed尚无远端digest。不得从本地build目录猜测其构造输入，也不得把本地文件存在传播成CNB可恢复。后续seed迁移必须先发布不可变OCI输入并fresh pull验证。
+opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`docs/evidence/`记录。不得从本地build目录猜测其构造输入，也不得把本地文件存在传播成CNB可恢复。
 
 ## Build Boundary
 

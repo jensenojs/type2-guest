@@ -1,0 +1,97 @@
+#!/bin/bash
+set -euo pipefail
+
+readonly MODEL_MOUNT=/mnt/models/kimi-k2.6-iq1_m
+readonly RUN_MOUNT=/mnt/paired-run
+readonly CONTRACT=${RUN_MOUNT}/run-contract.json
+readonly BENCHMARK=/opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh
+readonly RUNNER=/opt/llama/bin/llama-completion
+
+die() {
+    printf 'paired guest error: %s\n' "$*" >&2
+    exit 1
+}
+
+for path in /dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0 /bin/cxl-gpu-case \
+    "$BENCHMARK" "$RUNNER"; do
+    [[ -e $path ]] || die "missing required path: $path"
+done
+
+mkdir -p "$MODEL_MOUNT" "$RUN_MOUNT"
+mount -t 9p -o trans=virtio,version=9p2000.L,cache=mmap,ro kimi-model "$MODEL_MOUNT"
+mount -t 9p -o trans=virtio,version=9p2000.L,cache=none paired-run "$RUN_MOUNT"
+[[ -f $CONTRACT ]] || die "missing paired run contract"
+
+mapfile -d '' -t fields < <(python3 - "$CONTRACT" <<'PY'
+import json,sys
+c=json.load(open(sys.argv[1]))
+b=c["benchmark"]
+values=[
+ str(c["protocol_version"]),str(c["run_binding"]),c["model_prefix"],
+ b["entrypoint"],b["user_prompt"],b["system_prompt"],str(b["threads"]),
+ str(b["ctx_size"]),str(b["n_predict"]),b["temperature"],str(b["seed"]),
+ b["n_gpu_layers"],*c["case_order"],
+]
+sys.stdout.write("\0".join(values)+"\0")
+PY
+)
+[[ ${#fields[@]} -eq 14 ]] || die "unexpected run contract projection"
+
+readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
+readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
+readonly THREADS=${fields[6]} CTX_SIZE=${fields[7]} N_PREDICT=${fields[8]}
+readonly TEMP=${fields[9]} SEED=${fields[10]} N_GPU_LAYERS=${fields[11]}
+readonly FIRST_CASE=${fields[12]} SECOND_CASE=${fields[13]}
+[[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
+[[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
+[[ $FIRST_CASE,$SECOND_CASE == baseline,concordia || $FIRST_CASE,$SECOND_CASE == concordia,baseline ]] ||
+    die "invalid paired case order"
+
+cat /proc/sys/kernel/random/boot_id >"$RUN_MOUNT/guest-boot-id.txt"
+
+run_case() {
+    local case_name=$1
+    local case_dir=$RUN_MOUNT/cases/$case_name
+    local begin_ack epoch application_exit end_ack
+    mkdir -p "$case_dir/logs"
+    cp "$RUN_MOUNT/guest-boot-id.txt" "$case_dir/guest-boot-id.txt"
+
+    begin_ack=$(/bin/cxl-gpu-case begin --case "$case_name" --binding "$BINDING")
+    printf '%s\n' "$begin_ack" >"$case_dir/begin-ack.txt"
+    [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${case_name}\ epoch=([0-9]+)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=${BINDING}$ ]] ||
+        die "malformed begin acknowledgement for $case_name"
+    epoch=${BASH_REMATCH[1]}
+
+    set +e
+    env \
+        LD_LIBRARY_PATH=/opt/llama/bin:/lib:/usr/lib:/usr/lib64 \
+        BITNET_LLAMA_CLI="$RUNNER" \
+        MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \
+        KIMI_TPS_CASES="$case_name" KIMI_TPS_BASELINE_WITH_SHIM=1 \
+        KIMI_TPS_LD_PRELOAD=/lib/libcuda.so.1 KIMI_TPS_BUILD_ZLUDA=0 \
+        KIMI_TPS_REQUIRE_RUN=1 KIMI_TPS_KEEP=1 KIMI_TPS_WORKDIR="$case_dir" \
+        KIMI_TPS_CSV="$case_dir/kimi_k26_tps.csv" \
+        KIMI_TPS_JSONL="$case_dir/kimi_k26_tps.jsonl" \
+        KIMI_TPS_PROMPT="$USER_PROMPT" SYSTEM_PROMPT="$SYSTEM_PROMPT" \
+        THREADS="$THREADS" CTX_SIZE="$CTX_SIZE" N_PREDICT="$N_PREDICT" \
+        TEMP="$TEMP" N_GPU_LAYERS="$N_GPU_LAYERS" \
+        KIMI_EXTRA_LLAMA_ARGS="--seed $SEED" \
+        "$BENCHMARK" >"$case_dir/logs/benchmark-driver.stdout" \
+        2>"$case_dir/logs/benchmark-driver.stderr"
+    application_exit=$?
+    set -e
+    printf '%s\n' "$application_exit" >"$case_dir/application-exit.txt"
+
+    end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$BINDING")
+    printf '%s\n' "$end_ack" >"$case_dir/end-ack.txt"
+    [[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${BINDING}$ ]] ||
+        die "malformed end acknowledgement for $case_name"
+    [[ $application_exit -eq 0 ]] || die "$case_name benchmark exited $application_exit"
+}
+
+run_case "$FIRST_CASE"
+run_case "$SECOND_CASE"
+
+sync
+printf '%s\n' '=== KIMI_SAME_VM_PAIRED_GUEST_DONE ==='
+poweroff -f

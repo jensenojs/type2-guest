@@ -59,6 +59,21 @@ class ReproducibleGuestContract(unittest.TestCase):
         helper = (ROOT / "rootfs/guest_poweroff.c").read_text()
         self.assertIn("LINUX_REBOOT_CMD_POWER_OFF", helper)
 
+    def test_paired_workload_uses_the_frozen_case_and_share_boundaries(self):
+        workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()
+        self.assertIn("cache=mmap,ro kimi-model", workload)
+        self.assertIn("cache=none paired-run", workload)
+        self.assertIn("cxl-gpu-case begin", workload)
+        self.assertIn("cxl-gpu-case end", workload)
+        self.assertIn('KIMI_TPS_CASES="$case_name"', workload)
+        self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
+        self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
+
+    def test_python_runtime_is_copied_as_a_declared_guest_dependency(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        self.assertIn("install_python_stdlib", build)
+        self.assertIn('destination == Path("/usr/bin/python3")', build)
+
 
 if __name__ == "__main__":
     unittest.main()

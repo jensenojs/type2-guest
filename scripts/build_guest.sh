@@ -62,6 +62,19 @@ sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
 
+def install_python_stdlib(python: Path) -> None:
+    stdlib=Path(subprocess.check_output([
+        str(python),"-c","import sysconfig; print(sysconfig.get_paths()['stdlib'])"
+    ],text=True).strip()).resolve(strict=True)
+    destination=tree/stdlib.relative_to("/")
+    # knockout: copy the fixed toolchain standard library except development-only trees;
+    # widen the allow-set only when a declared guest program imports one of those trees.
+    ignored={"__pycache__","site-packages","test","tests","idlelib","tkinter","ensurepip"}
+    shutil.copytree(
+        stdlib,destination,dirs_exist_ok=True,symlinks=True,
+        ignore=lambda _directory,names: [name for name in names if name in ignored or name.endswith((".pyc",".pyo"))],
+    )
+
 def install(source: Path, destination: Path) -> None:
     resolved=source.resolve(strict=True)
     key=str(resolved)
@@ -72,6 +85,8 @@ def install(source: Path, destination: Path) -> None:
     target.parent.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(resolved,target)
     target.chmod(stat.S_IMODE(resolved.stat().st_mode))
+    if destination == Path("/usr/bin/python3"):
+        install_python_stdlib(resolved)
     if resolved.read_bytes()[:4] != b"\x7fELF":
         return
     output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT)

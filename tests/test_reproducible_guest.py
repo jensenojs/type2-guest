@@ -25,7 +25,8 @@ class ReproducibleGuestContract(unittest.TestCase):
             ],
         )
         workload = (ROOT / "workloads/tiny-1234").read_text()
-        self.assertIn("/dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0", workload)
+        self.assertIn("/dev/cxl/cache0 /dev/cxl/mem0", workload)
+        self.assertNotIn("/dev/cxl_gpu0", workload)
         self.assertIn("/bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so", workload)
         self.assertIn("tiny_probe=pass", workload)
 

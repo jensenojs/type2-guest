@@ -11,7 +11,7 @@ finish() {
 trap 'rc=$?; printf "tiny_probe=fail rc=%s\n" "$rc"; finish "$rc"' ERR
 
 printf '%s\n' '=== TYPE2_TINY_DEVICES_BEGIN ==='
-ls -l /dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0
+ls -l /dev/cxl/cache0 /dev/cxl/mem0
 printf '%s\n' '=== TYPE2_TINY_DEVICES_END ==='
 
 export LD_LIBRARY_PATH=/lib

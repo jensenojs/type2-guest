@@ -69,6 +69,13 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("install_python_stdlib", build)
         self.assertIn('destination == Path("/usr/bin/python3")', build)
 
+    def test_guest_cuda_driver_identity_remains_the_declared_shim(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        verify = (ROOT / "scripts/verify_guest.sh").read_text()
+        self.assertEqual(build.count('{"libcuda.so", "libcuda.so.1"}'), 2)
+        self.assertIn('tree.rglob("libcuda.so*")', verify)
+        self.assertIn('["lib/libcuda.so", "lib/libcuda.so.1"]', verify)
+
 
 if __name__ == "__main__":
     unittest.main()

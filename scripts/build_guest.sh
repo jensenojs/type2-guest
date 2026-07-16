@@ -98,6 +98,8 @@ def install(source: Path, destination: Path) -> None:
             match=re.match(r"\s*(/\S+)\s+\(",line)
         if match is not None:
             dependency=Path(match.group(1))
+            if dependency.name in {"libcuda.so", "libcuda.so.1"}:
+                continue
             install(dependency,dependency)
 
 for source in sources[:-1]:
@@ -119,6 +121,8 @@ def install_dependencies(binary: Path) -> None:
             match=re.match(r"\s*(/\S+)\s+\(",line)
         if match is not None:
             dependency=Path(match.group(1))
+            if dependency.name in {"libcuda.so", "libcuda.so.1"}:
+                continue
             install(dependency,dependency)
 
 # These binaries have stable guest paths created by the shell; their dependency

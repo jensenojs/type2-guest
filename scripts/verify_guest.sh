@@ -69,6 +69,9 @@ if (tree/workload["install_path"]).read_bytes()!=(root/workload["source"]).read_
     raise SystemExit("tracked workload differs from initramfs")
 if not (tree/"lib/libcuda.so.1").is_file():
     raise SystemExit("guest shim is missing from initramfs")
+cuda_libraries=[path.relative_to(tree).as_posix() for path in tree.rglob("libcuda.so*")]
+if sorted(cuda_libraries) != ["lib/libcuda.so", "lib/libcuda.so.1"]:
+    raise SystemExit(f"unexpected CUDA driver libraries in guest: {sorted(cuda_libraries)}")
 PY
 
 printf 'guest_verify=pass\n'

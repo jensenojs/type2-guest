@@ -1,0 +1,44 @@
+---
+status: active
+---
+
+# 可重建Type-2 guest实现合同
+
+## 目标结构
+
+本仓把已经通过独立fresh pull的Linux kernel与CXLMemSim guest shim、固定toolchain中的明确userland、tracked `/init`和一个tracked workload组装为两文件guest：
+
+```text
+exact kernel artifact ───────────────┐
+exact cxlmemsim artifact guest shim ├─> normalized initramfs tree
+fixed toolchain userland ────────────┤       -> sorted newc + gzip -n
+tracked init + one workload ─────────┘       -> bzImage + initrd.cpio.gz
+```
+
+`/init`只挂载proc、sysfs和devtmpfs，打印boot与Type-2设备事实，再`exec /bin/guest-workload`。一个source commit的`guest-profile.json`只声明一个workload。更换workload需要新的source commit、profile hash、guest bytes和OCI digest；运行时没有mode选择，也不能替换initramfs文件。
+
+首个workload是`model-share-probe`。它按冻结接口把`kimi-model`挂载到`/mnt/models/kimi-k2.6-iq1_m`，保存`/proc/mounts`原文，回显task nonce并证明创建新文件失败。它不读取六片模型内容，不调用llama，不运行tiny、paired case或benchmark。
+
+## 输入与身份
+
+`manifests/guest-profile.json`同时绑定：
+
+- 输入组件控制仓与manifest commit；
+- 输入OCI的repository、digest、source、profile、archive与manifest hash；
+- toolchain userland绝对路径；
+- tracked init和单一workload；
+- 最终两文件shape。
+
+`materialize_inputs.sh`从private sibling仓库checkout exact control commit，要求其正式artifact manifest与guest profile逐字段相同，再调用各组件自己的`pull_component.sh`。type2-guest不复制kernel或CXLMemSim的OCI解释与局部验证逻辑。
+
+`build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`，将全部文件mtime归零。`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime后写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
+
+build manifest保存profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
+
+## 发布与失败语义
+
+publisher生成确定性`component.tar.zst`和manifest，输出结构化`CNB_OUTPUT component-candidate`。cxl-lab的candidate工具stage后，独立fresh-pull event固定读取`type2-guest.candidate.json`；它按digest恢复、验证OCI与profile/source身份、重新解包initrd并逐项比较文件图，通过后才允许promotion。
+
+以下任一情况直接失败：input manifest漂移、动态依赖`not found`、输出目录已存在、opaque seed被读取、init或workload不一致、两次initrd不同、archive多出文件、candidate source/profile不匹配。没有base initrd、base payload、占位payload.ext4、运行时shim替换、host/native/CPU fallback。
+
+这组证据只能证明guest字节可重建和恢复。9P实际挂载、nonce、只读、Type-2 tiny、Kimi correctness与TPS由cxl-lab运行任务证明。

@@ -9,11 +9,20 @@ verify_source_checkout.sh
   验证non-shallow、clean checkout、JSON/Bash/Python静态形状和rootfs/init身份
 
 build_guest.sh
-  消费显式kernel、base initrd、base payload、guest shim
-  → bzImage + initrd.cpio.gz + payload.ext4 + guest-manifest.json
+  消费已materialize的formal kernel、guest shim、固定userland和单一tracked workload
+  → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
 verify_guest.sh
-  重算输出hash，检查initrd内/init和payload内/lib/libcuda.so.1
+  重算输出hash，解包并核对完整initramfs文件图、/init、workload和guest shim
+
+materialize_inputs.sh
+  checkout profile声明的组件control commit，逐字段绑定official artifact manifest，调用组件自己的pull入口
+
+guest_artifact.py / publish_guest.sh / pull_guest.sh
+  生成两文件component-v1 OCI、结构化candidate输出并按digest独立fresh pull
+
+write_newc.py
+  按规范化路径分配稳定inode并写uid/gid/mtime固定的newc；不读取宿主inode作为归档身份
 
 seed_artifact.py
   生成observed seed manifest或验证fresh-pull目录的精确文件图
@@ -27,15 +36,15 @@ pull_seed.sh
 
 ## Input and Output Rules
 
-- `build_guest.sh`、`verify_guest.sh`和`seed_artifact.py`不得访问网络。
-- `publish_seed.sh`和`pull_seed.sh`是本目录仅有的registry边界；认证来自运行环境，不读取或输出token。调用者必须显式设置`ORAS_RUNTIME=podman|docker`。Fedora使用Podman并传`REGISTRY_AUTH_FILE`；CNB Docker service使用Docker。脚本不自动猜测容器运行时。
+- `build_guest.sh`、`verify_guest.sh`、`guest_artifact.py`和`seed_artifact.py`不得访问网络。`materialize_inputs.sh`是组件Git与OCI输入边界，只能访问profile声明的private sibling repository并调用上游pull入口。
+- `publish_guest.sh`、`pull_guest.sh`、`publish_seed.sh`和`pull_seed.sh`是registry边界；认证来自运行环境，不读取或输出token。历史seed调用者必须显式设置`ORAS_RUNTIME=podman|docker`；新component lifecycle固定在CNB Docker service执行。
 - 所有输入路径必须由调用者显式提供。禁止默认到本地build目录、上一次workspace或tag。
 - `.work/`和归档是生成物，不进入Git。Git只保存合同、candidate、正式digest和证据摘要。
 - 脚本遇到身份不一致必须非零退出，不允许自动选择其他文件、重建seed或跳过校验。
 
 ## Evidence Boundary
 
-source probe证明源码checkout；guest build证明组装关系；seed fresh pull证明文件可按digest恢复。任何脚本都不能单独证明QEMU启动、Type-2 discovery、tiny、固定1.5B、Kimi或tps。跨组件运行与输出diff由cxl-lab的统一run入口负责。
+source probe证明源码checkout；guest build证明组装关系；component fresh pull证明两文件及其内部文件图可按digest恢复；seed fresh pull只证明历史三文件可恢复。任何脚本都不能单独证明QEMU启动、9P、Type-2 discovery、tiny、固定1.5B、Kimi或tps。跨组件运行与输出diff由cxl-lab统一run入口负责。
 
 ## Change Discipline
 

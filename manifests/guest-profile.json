@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "component": "type2-guest",
+  "workload": {
+    "name": "model-share-probe",
+    "source": "workloads/model-share-probe",
+    "install_path": "bin/guest-workload"
+  },
+  "inputs": {
+    "linux-cxl-type2": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
+      "control_commit": "3664ffbb3758c9466c315e0af1a63e01530f6818",
+      "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
+      "artifact": {
+        "archive_sha256": "5d96da506d418d4ab93be2e19dac687f7516ce44b3d6062238c335271040e126",
+        "digest": "sha256:d7f51963d83154f4409860f394512a5cd1b639646b0dcc81f7628d4d87726c39",
+        "manifest_sha256": "59ab3f375e114ce0cc5514d34ef9da47dbb04faeb08cc1371861e48db3f600e6",
+        "profile_sha256": "5cf1858f8764c3b7d0db8e69e21348fdeaf41d82b41430287586170595e7002b",
+        "repository": "docker.cnb.cool/gevico.online/jensen/linux-cxl-type2",
+        "source_commit": "0d7045e0b9c05597732e55ca332fe5e01935a156"
+      }
+    },
+    "cxlmemsim": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
+      "control_commit": "708b74e1443d0a2c598229779e4e6d5d370ed627",
+      "manifest_path": "manifests/artifacts/cxlmemsim.json",
+      "artifact": {
+        "archive_sha256": "cffa109c3956140835ab1d38e15d919c617ecc9308a52c4c88ed0b0cd220ef89",
+        "digest": "sha256:d7e6996f155d0867916b8bab947ec4f481243717858e9d52441ccaa9d6c2255a",
+        "manifest_sha256": "c4946b6434414f94704fdc908472f82d59ad15503e0df3281353531cadb5032e",
+        "profile_sha256": "437408d971928437d3ab4f43c01829f215be48b636ee6d688ca06d2fac4483be",
+        "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
+        "source_commit": "af3f2b6d62cbd59294b4a96e7ca376a9a10d0362"
+      }
+    }
+  },
+  "userland": [
+    "/bin/bash",
+    "/usr/bin/cat",
+    "/usr/bin/grep",
+    "/usr/bin/ls",
+    "/usr/bin/mkdir",
+    "/usr/bin/mount",
+    "/usr/bin/sync",
+    "/usr/bin/touch",
+    "/usr/bin/uname",
+    "/usr/sbin/poweroff"
+  ],
+  "outputs": [
+    {
+      "path": "bzImage",
+      "type": "file",
+      "mode": "0644"
+    },
+    {
+      "path": "initrd.cpio.gz",
+      "type": "file",
+      "mode": "0644"
+    }
+  ]
+}

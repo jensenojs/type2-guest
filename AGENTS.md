@@ -12,7 +12,9 @@ CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2
 
 ## Input Model
 
-`manifests/inputs.json`区分两类事实：
+可重建guest的当前输入由`manifests/guest-profile.json`拥有。它绑定正式kernel与CXLMemSim artifact的控制commit和完整OCI身份、固定toolchain userland、tracked init、单一workload和两文件输出shape。`scripts/materialize_inputs.sh`调用每个输入组件自己的fresh-pull入口；本仓不重新解释上游payload。
+
+`manifests/inputs.json`只保留两类历史事实：
 
 - `tiny_replay`保存cxl-lab历史LFS指针对应的四个已观察文件身份，只证明本地tiny现场。
 - `fixed_1p5b`保存最终本地1.5B run使用的kernel、opaque base initrd、opaque base payload、guest shim和组装输出身份。
@@ -21,16 +23,17 @@ opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`d
 
 ## Build Boundary
 
-`scripts/build_guest.sh`只接受`manifests/inputs.json`中声明的`fixed_1p5b`输入，并逐项验证size和SHA256。它执行：
+`scripts/build_guest.sh`只接受已经按profile materialize的输入目录和空输出目录。它执行：
 
 ```text
-声明kernel
-  + opaque base initrd + 本仓rootfs/init
-  + opaque base payload + 声明guest shim
-  → kernel + initrd.cpio.gz + payload.ext4 + guest-manifest.json
+正式kernel + 正式guest shim
+  + 固定toolchain userland及动态依赖
+  + 本仓rootfs/init + 一个tracked workload
+  → normalized initramfs tree
+  → bzImage + initrd.cpio.gz + guest-build-manifest.json
 ```
 
-脚本不下载输入、不选择默认路径、不替换未声明文件、不上传制品。`scripts/verify_guest.sh`重新校验输出hash、initrd中的`/init`和payload中的`/lib/libcuda.so.1`。
+脚本不下载输入、不选择默认路径、不替换未声明文件、不上传制品。`scripts/verify_guest.sh`重新校验输出hash、initrd完整文件图、`/init`、单一workload与guest shim。一个guest artifact只含一个workload；tiny、paired Kimi等后续workload复用builder但产生新的digest。
 
 ## Correctness Boundary
 
@@ -44,3 +47,5 @@ Kimi六分片始终由`cxl-models`恢复并以只读路径提供给guest；禁�
 ## Opaque Seed Migration
 
 `docs/specs/guest-seed-artifact.md`定义固定1.5B已验证三文件的临时迁移合同。`publish_seed.sh`只在发布机上接收显式文件路径，重新计算身份并发布双blob OCI；`pull_seed.sh`只按digest恢复。该seed用于CNB TCG迁移探针，不能替代后续可重建guest。
+
+历史seed脚本与新component lifecycle并存但不互相消费。新build不得读取`manifests/inputs.json`、seed digest、base initrd或base payload。

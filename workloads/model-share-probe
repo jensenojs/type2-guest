@@ -1,0 +1,35 @@
+#!/bin/bash
+set -euo pipefail
+
+readonly mountpoint=/mnt/models/kimi-k2.6-iq1_m
+readonly nonce_file=${mountpoint}/.type2-share-nonce
+readonly write_probe=${mountpoint}/.type2-guest-write-probe
+
+finish() {
+    local rc=$1
+    sync || true
+    poweroff -f || true
+    exit "$rc"
+}
+
+trap 'rc=$?; printf "model_share_probe=fail rc=%s\n" "$rc"; finish "$rc"' ERR
+
+mkdir -p "$mountpoint"
+mount -t 9p -o trans=virtio,version=9p2000.L,cache=mmap,ro kimi-model "$mountpoint"
+
+printf '%s\n' '=== TYPE2_MODEL_SHARE_MOUNT_BEGIN ==='
+grep " ${mountpoint} " /proc/mounts
+printf '%s\n' '=== TYPE2_MODEL_SHARE_MOUNT_END ==='
+
+[[ -f $nonce_file ]]
+printf '%s' 'model_share_nonce='
+cat "$nonce_file"
+printf '\n'
+
+if touch "$write_probe" 2>/dev/null; then
+    printf '%s\n' 'model_share_write_rejected=false'
+    exit 31
+fi
+printf '%s\n' 'model_share_write_rejected=true'
+printf '%s\n' 'model_share_probe=pass'
+finish 0

@@ -1,129 +1,152 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-readonly ROOT=$(cd -- "$SCRIPT_DIR/.." && pwd)
-readonly INPUTS_MANIFEST="$ROOT/manifests/inputs.json"
-readonly INIT_SOURCE="$ROOT/rootfs/init"
+readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+readonly PROFILE=${ROOT}/manifests/guest-profile.json
+readonly INIT_SOURCE=${ROOT}/rootfs/init
 
 die() {
     printf 'error: %s\n' "$*" >&2
     exit 1
 }
 
-usage() {
-    die "usage: $0 fixed_1p5b KERNEL BASE_INITRD BASE_PAYLOAD GUEST_SHIM OUTPUT_DIR"
-}
-
-[[ $# -eq 6 ]] || usage
-readonly ASSEMBLY=$1
-readonly KERNEL=$2
-readonly BASE_INITRD=$3
-readonly BASE_PAYLOAD=$4
-readonly GUEST_SHIM=$5
-readonly OUTPUT_DIR=$6
-
-[[ $ASSEMBLY == fixed_1p5b ]] || die "unsupported assembly: $ASSEMBLY"
-[[ ! -e $OUTPUT_DIR ]] || die "output already exists: $OUTPUT_DIR"
-for command in python3 sha256sum stat gzip cpio find sort install cp debugfs git; do
-    command -v "$command" >/dev/null 2>&1 || die "missing command: $command"
+[[ $# -eq 2 ]] || die "usage: $0 MATERIALIZED_INPUTS OUTPUT_DIR"
+readonly INPUTS=$(realpath "$1")
+readonly OUTPUT=$2
+readonly KERNEL=${INPUTS}/linux-cxl-type2/boot/bzImage
+readonly SHIM=${INPUTS}/cxlmemsim/guest/libcuda.so.1
+readonly MATERIALIZATION=${INPUTS}/materialization.json
+[[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
+for path in "$KERNEL" "$SHIM" "$MATERIALIZATION" "$INIT_SOURCE"; do
+    [[ -f $path ]] || die "missing input: $path"
+done
+for command in python3 gzip find sort touch cmp install cp ln sha256sum git; do
+    command -v "$command" >/dev/null || die "missing command: $command"
 done
 
-fact() {
-    local key=$1
-    local field=$2
-    python3 - "$INPUTS_MANIFEST" "$ASSEMBLY" "$key" "$field" <<'PY'
-import json
-import sys
-manifest, assembly, key, field = sys.argv[1:]
-data = json.load(open(manifest))
-print(data["assemblies"][assembly]["inputs"][key][field])
+readarray -t workload < <(python3 - "$PROFILE" <<'PY'
+import json,sys
+p=json.load(open(sys.argv[1]))["workload"]
+print(p["source"])
+print(p["install_path"])
 PY
-}
-
-check_input() {
-    local key=$1
-    local path=$2
-    [[ -f $path ]] || die "missing $key input: $path"
-    local expected_size expected_sha actual_size actual_sha
-    expected_size=$(fact "$key" size)
-    expected_sha=$(fact "$key" sha256)
-    actual_size=$(stat -c '%s' "$path")
-    actual_sha=$(sha256sum "$path" | awk '{print $1}')
-    [[ $actual_size == "$expected_size" ]] || die "$key size mismatch"
-    [[ $actual_sha == "$expected_sha" ]] || die "$key sha256 mismatch"
-}
-
-check_input kernel "$KERNEL"
-check_input base_initrd "$BASE_INITRD"
-check_input base_payload "$BASE_PAYLOAD"
-check_input guest_shim "$GUEST_SHIM"
-check_input init "$INIT_SOURCE"
-
-mkdir -p "$OUTPUT_DIR/.work/initrd"
-cp -- "$KERNEL" "$OUTPUT_DIR/bzImage"
-
-(
-    cd "$OUTPUT_DIR/.work/initrd"
-    gzip -dc "$BASE_INITRD" | cpio -idmu --quiet
 )
-install -m 0755 "$INIT_SOURCE" "$OUTPUT_DIR/.work/initrd/init"
-(
-    cd "$OUTPUT_DIR/.work/initrd"
-    find . -print0 | sort -z | cpio --null -o -H newc --quiet | gzip -n -9 > "$OUTPUT_DIR/initrd.cpio.gz"
-)
+readonly WORKLOAD_SOURCE=${ROOT}/${workload[0]}
+readonly WORKLOAD_INSTALL=${workload[1]}
+[[ -f $WORKLOAD_SOURCE ]] || die "missing workload: $WORKLOAD_SOURCE"
 
-cp --sparse=always -- "$BASE_PAYLOAD" "$OUTPUT_DIR/payload.ext4"
-debugfs -R 'stat /lib/libcuda.so.1' "$OUTPUT_DIR/payload.ext4" >/dev/null
-debugfs -w -R 'rm /lib/libcuda.so.1' "$OUTPUT_DIR/payload.ext4" >/dev/null
-debugfs -w -R "write $GUEST_SHIM /lib/libcuda.so.1" "$OUTPUT_DIR/payload.ext4" >/dev/null
+readonly TREE=${OUTPUT}/.tree
+mkdir -p "$TREE" "$OUTPUT"
+install -d -m 0755 "$TREE/bin" "$TREE/sbin" "$TREE/usr/bin" "$TREE/usr/sbin" \
+    "$TREE/lib" "$TREE/etc" "$TREE/proc" "$TREE/sys" "$TREE/dev" "$TREE/tmp" "$TREE/run" \
+    "$TREE/mnt/models/kimi-k2.6-iq1_m"
+install -m 0755 "$INIT_SOURCE" "$TREE/init"
+install -m 0755 "$WORKLOAD_SOURCE" "$TREE/$WORKLOAD_INSTALL"
+install -m 0755 "$SHIM" "$TREE/lib/libcuda.so.1"
+ln -s libcuda.so.1 "$TREE/lib/libcuda.so"
+ln -s ../proc/mounts "$TREE/etc/mtab"
 
-rm -rf "$OUTPUT_DIR/.work"
-
-ROOT="$ROOT" ASSEMBLY="$ASSEMBLY" KERNEL="$KERNEL" BASE_INITRD="$BASE_INITRD" \
-BASE_PAYLOAD="$BASE_PAYLOAD" GUEST_SHIM="$GUEST_SHIM" OUTPUT_DIR="$OUTPUT_DIR" \
-python3 - <<'PY'
-import hashlib
-import json
-import os
+python3 - "$PROFILE" "$SHIM" "$TREE" <<'PY'
+import json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
-import subprocess
 
-def fact(path):
-    value = Path(path)
-    digest = hashlib.sha256()
-    with value.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return {"size": value.stat().st_size, "sha256": digest.hexdigest()}
+profile=Path(sys.argv[1])
+shim=Path(sys.argv[2])
+tree=Path(sys.argv[3])
+sources=[Path(path) for path in json.load(open(profile))["userland"]]
+sources.append(shim)
+seen=set()
 
-root = Path(os.environ["ROOT"])
-output = Path(os.environ["OUTPUT_DIR"])
-source_commit = subprocess.check_output(
-    ["git", "-C", str(root), "rev-parse", "HEAD"], text=True
-).strip()
-manifest = {
-    "schema_version": 1,
-    "assembly": os.environ["ASSEMBLY"],
-    "source_commit": source_commit,
-    "inputs_manifest": fact(root / "manifests/inputs.json"),
-    "inputs": {
-        "kernel": fact(os.environ["KERNEL"]),
-        "base_initrd": fact(os.environ["BASE_INITRD"]),
-        "base_payload": fact(os.environ["BASE_PAYLOAD"]),
-        "guest_shim": fact(os.environ["GUEST_SHIM"]),
-        "init": fact(root / "rootfs/init"),
-    },
-    "outputs": {
-        "kernel": {"path": "bzImage", **fact(output / "bzImage")},
-        "initrd": {"path": "initrd.cpio.gz", **fact(output / "initrd.cpio.gz")},
-        "payload": {"path": "payload.ext4", **fact(output / "payload.ext4")},
-    },
-}
-(output / "guest-manifest.json").write_text(
-    json.dumps(manifest, indent=2, sort_keys=True) + "\n"
-)
+def install(source: Path, destination: Path) -> None:
+    resolved=source.resolve(strict=True)
+    key=str(resolved)
+    if key in seen:
+        return
+    seen.add(key)
+    target=tree / destination.relative_to("/")
+    target.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(resolved,target)
+    target.chmod(stat.S_IMODE(resolved.stat().st_mode))
+    if resolved.read_bytes()[:4] != b"\x7fELF":
+        return
+    output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT)
+    for line in output.splitlines():
+        if "not found" in line:
+            raise SystemExit(f"missing dynamic dependency for {resolved}: {line.strip()}")
+        match=re.search(r"=>\s+(/\S+)",line)
+        if match is None:
+            match=re.match(r"\s*(/\S+)\s+\(",line)
+        if match is not None:
+            dependency=Path(match.group(1))
+            install(dependency,dependency)
+
+for source in sources[:-1]:
+    install(source,source)
+
+# The shim is installed under the stable guest ABI path above; only its dependencies
+# retain their host absolute paths.
+output=subprocess.check_output(["ldd",str(shim.resolve())],text=True,stderr=subprocess.STDOUT)
+for line in output.splitlines():
+    if "not found" in line:
+        raise SystemExit(f"missing dynamic dependency for {shim}: {line.strip()}")
+    match=re.search(r"=>\s+(/\S+)",line)
+    if match is None:
+        match=re.match(r"\s*(/\S+)\s+\(",line)
+    if match is not None:
+        dependency=Path(match.group(1))
+        install(dependency,dependency)
 PY
 
-"$SCRIPT_DIR/verify_guest.sh" "$OUTPUT_DIR"
-printf 'guest_build=pass\noutput_dir=%s\n' "$OUTPUT_DIR"
+find "$TREE" -exec touch -h -d @0 {} +
+python3 "$ROOT/scripts/write_newc.py" "$TREE" "$OUTPUT/initrd.cpio"
+gzip -n -9 "$OUTPUT/initrd.cpio"
+install -m 0644 "$KERNEL" "$OUTPUT/bzImage"
+
+ROOT_DIR="$ROOT" PROFILE_PATH="$PROFILE" INPUTS_PATH="$MATERIALIZATION" TREE_PATH="$TREE" OUTPUT_PATH="$OUTPUT" \
+python3 - <<'PY'
+import hashlib,json,os,stat,subprocess
+from pathlib import Path
+
+def sha(path):
+    digest=hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+def fact(path,relative):
+    info=path.lstat()
+    if stat.S_ISLNK(info.st_mode):
+        return {"path":relative,"type":"symlink","mode":f"{stat.S_IMODE(info.st_mode):04o}","link_target":os.readlink(path)}
+    return {"path":relative,"type":"file","mode":f"{stat.S_IMODE(info.st_mode):04o}","size":info.st_size,"sha256":sha(path)}
+
+root=Path(os.environ["ROOT_DIR"])
+profile_path=Path(os.environ["PROFILE_PATH"])
+tree=Path(os.environ["TREE_PATH"])
+output=Path(os.environ["OUTPUT_PATH"])
+profile=json.load(open(profile_path))
+canonical=(json.dumps(profile,sort_keys=True,separators=(",",":"))+"\n").encode()
+files=[]
+for path in sorted(tree.rglob("*"),key=lambda p:p.relative_to(tree).as_posix()):
+    if path.is_dir() and not path.is_symlink():
+        continue
+    files.append(fact(path,path.relative_to(tree).as_posix()))
+manifest={
+    "schema_version":1,
+    "component":"type2-guest",
+    "source_commit":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
+    "profile_sha256":hashlib.sha256(canonical).hexdigest(),
+    "workload":profile["workload"],
+    "materialization":json.load(open(os.environ["INPUTS_PATH"])),
+    "initramfs_files":files,
+    "outputs":{
+        "bzImage":{"path":"bzImage","size":(output/"bzImage").stat().st_size,"sha256":sha(output/"bzImage")},
+        "initrd":{"path":"initrd.cpio.gz","size":(output/"initrd.cpio.gz").stat().st_size,"sha256":sha(output/"initrd.cpio.gz")},
+    },
+}
+(output/"guest-build-manifest.json").write_text(json.dumps(manifest,indent=2,sort_keys=True)+"\n")
+PY
+
+rm -rf "$TREE"
+bash "$ROOT/scripts/verify_guest.sh" "$OUTPUT"
+printf 'guest_build=pass\noutput_dir=%s\n' "$OUTPUT"

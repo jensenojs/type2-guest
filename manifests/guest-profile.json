@@ -2,21 +2,70 @@
   "schema_version": 1,
   "component": "type2-guest",
   "workload": {
-    "name": "tiny-1234",
-    "source": "workloads/tiny-1234",
+    "name": "kimi-same-vm-paired",
+    "source": "workloads/kimi-same-vm-paired",
     "install_path": "bin/guest-workload",
     "files": [
       {
-        "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
-        "install_path": "bin/cuda-runtime-dlopen-kernel-probe"
+        "source": "cxlmemsim/guest/cxl-gpu-case",
+        "install_path": "bin/cxl-gpu-case"
       },
       {
-        "source": "cxlmemsim/guest/libtiny_cuda.so",
-        "install_path": "lib/libtiny_cuda.so"
+        "source": "concordia/bench/kimi_k26_tps/parse_kimi_tps.py",
+        "install_path": "opt/concordia/bench/kimi_k26_tps/parse_kimi_tps.py"
+      },
+      {
+        "source": "concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
+        "install_path": "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"
+      },
+      {
+        "source": "concordia/tools/run_kimi_k26_iq1m_bitnet.sh",
+        "install_path": "opt/concordia/tools/run_kimi_k26_iq1m_bitnet.sh"
+      },
+      {
+        "source": "llama-cpp/bin/llama-completion",
+        "install_path": "opt/llama/bin/llama-completion"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-base.so.0",
+        "install_path": "opt/llama/bin/libggml-base.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cpu.so.0",
+        "install_path": "opt/llama/bin/libggml-cpu.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cuda.so.0",
+        "install_path": "opt/llama/bin/libggml-cuda.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml.so.0",
+        "install_path": "opt/llama/bin/libggml.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama-common.so.0",
+        "install_path": "opt/llama/bin/libllama-common.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama.so.0",
+        "install_path": "opt/llama/bin/libllama.so.0"
       }
     ]
   },
   "inputs": {
+    "concordia": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
+      "control_commit": "51a1880cd582baac36b0510848cfd417f3bb3744",
+      "manifest_path": "manifests/artifacts/concordia.json",
+      "artifact": {
+        "archive_sha256": "cd4180f2d10483098e4a3bc310d15019fc19900ab1d6536f14f720862b67c550",
+        "digest": "sha256:4dbd811a4bd369a46e58d273b9c025dac2eb3a4e7d82b6bdd69fcffa8d017ac1",
+        "manifest_sha256": "318a65bcf263cb5f83f62cb7362ab646596095ac706f2116948b76a8604b9771",
+        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d",
+        "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
+        "source_commit": "b409eefbe151c74f8b4e0a55ae9467938d975fcf"
+      }
+    },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
       "control_commit": "3664ffbb3758c9466c315e0af1a63e01530f6818",
@@ -42,18 +91,40 @@
         "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
         "source_commit": "78043b55ba3da531a27cfb4d1c8f0df8a029c19f"
       }
+    },
+    "llama-cpp": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
+      "control_commit": "1fb3a21b5bfb05f5a8966c7e9b26ca1ac44ff246",
+      "manifest_path": "manifests/artifacts/llama-cpp.json",
+      "artifact": {
+        "archive_sha256": "1efc8d13c584f35920da1ec13cb7a04ce163d20f775b8059e6fc547fac328a45",
+        "digest": "sha256:dea95df648a8e2112635d49d73234a3ef4c6d714153c265ef6291c74c91b5d0e",
+        "manifest_sha256": "ed620c1503ec3f48802169a714fefd4ac30c7989750a7c66469d035cff012178",
+        "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
+        "source_commit": "c8728ddbe1f2af6e028028ccbe2c68cfb458d82d"
+      }
     }
   },
   "userland": [
     "/bin/bash",
+    "/usr/bin/basename",
     "/usr/bin/cat",
+    "/usr/bin/cp",
+    "/usr/bin/date",
+    "/usr/bin/dirname",
+    "/usr/bin/env",
     "/usr/bin/grep",
     "/usr/bin/ls",
     "/usr/bin/mkdir",
     "/usr/bin/mount",
+    "/usr/bin/python3",
+    "/usr/bin/rm",
     "/usr/bin/stat",
     "/usr/bin/sync",
+    "/usr/bin/tail",
     "/usr/bin/touch",
+    "/usr/bin/timeout",
     "/usr/bin/uname"
   ],
   "outputs": [

@@ -9,26 +9,21 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReproducibleGuestContract(unittest.TestCase):
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
-        self.assertEqual(profile["workload"]["name"], "tiny-1234")
+        self.assertEqual(profile["workload"]["name"], "kimi-same-vm-paired")
         self.assertEqual([item["path"] for item in profile["outputs"]], ["bzImage", "initrd.cpio.gz"])
 
-    def test_tiny_workload_consumes_source_owned_probe(self):
+    def test_paired_workload_consumes_source_owned_components(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
+        files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
+        self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
         self.assertEqual(
-            profile["workload"]["files"],
-            [
-                {
-                    "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
-                    "install_path": "bin/cuda-runtime-dlopen-kernel-probe",
-                },
-                {"source": "cxlmemsim/guest/libtiny_cuda.so", "install_path": "lib/libtiny_cuda.so"},
-            ],
+            files["concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"],
+            "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
         )
-        workload = (ROOT / "workloads/tiny-1234").read_text()
-        self.assertIn("/dev/cxl/cache0 /dev/cxl/mem0", workload)
-        self.assertNotIn("/dev/cxl_gpu0", workload)
-        self.assertIn("/bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so", workload)
-        self.assertIn("tiny_probe=pass", workload)
+        self.assertEqual(files["llama-cpp/bin/llama-completion"], "opt/llama/bin/llama-completion")
+        self.assertEqual(
+            set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
+        )
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

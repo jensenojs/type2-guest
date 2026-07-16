@@ -71,5 +71,6 @@ tar --use-compress-program=unzstd --no-same-owner -xf "$WORK/pulled/component.ta
 python3 "$ROOT/scripts/guest_artifact.py" verify-directory --manifest "$WORK/pulled/manifest.json" --directory "$WORK/extracted"
 python3 "$ROOT/scripts/guest_artifact.py" extract-build-manifest --manifest "$WORK/pulled/manifest.json" --output "$WORK/guest-build-manifest.json"
 bash "$ROOT/scripts/verify_guest.sh" "$WORK/extracted" "$WORK/guest-build-manifest.json"
+mkdir -p "$(dirname -- "$OUTPUT")"
 mv "$WORK/extracted" "$OUTPUT"
 printf 'component_fresh_pull=pass\nartifact_reference=%s@%s\nrestored_payload=%s\n' "$REPOSITORY" "$DIGEST" "$OUTPUT"

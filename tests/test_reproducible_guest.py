@@ -76,6 +76,12 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('tree.rglob("libcuda.so*")', verify)
         self.assertIn('["lib/libcuda.so", "lib/libcuda.so.1"]', verify)
 
+    def test_large_guest_publish_keeps_determinism_without_max_compression(self):
+        publish = (ROOT / "scripts/publish_guest.sh").read_text()
+        self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
+        self.assertIn('for run in 1 2', publish)
+        self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
+
 
 if __name__ == "__main__":
     unittest.main()

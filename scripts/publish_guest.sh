@@ -50,7 +50,7 @@ for run in 1 2; do
         --mtime=@0 --owner=0 --group=0 --numeric-owner \
         --pax-option=delete=atime,delete=ctime --null \
         --files-from="$WORK/archive-files.list" -cf "$WORK/guest-${run}.tar"
-    zstd -q -T1 -19 -f "$WORK/guest-${run}.tar" -o "$WORK/guest-${run}.tar.zst"
+    zstd -q -T1 -3 -f "$WORK/guest-${run}.tar" -o "$WORK/guest-${run}.tar.zst"
 done
 cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"
 mv "$WORK/guest-1.tar.zst" "$WORK/component.tar.zst"

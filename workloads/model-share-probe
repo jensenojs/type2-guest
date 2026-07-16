@@ -30,8 +30,8 @@ shards=("$mountpoint"/*.gguf)
 [[ ${#shards[@]} -eq 6 && -f ${shards[0]} ]]
 printf '%s\n' '=== TYPE2_MODEL_SHARE_SHARDS_BEGIN ==='
 for shard in "${shards[@]}"; do
-    read -r mode links uid gid size ignored < <(LC_ALL=C ls -ln --time-style=+ -- "$shard")
-    [[ $mode == -* && $size =~ ^[0-9]+$ ]]
+    size=$(stat -c %s -- "$shard")
+    [[ $size =~ ^[0-9]+$ ]]
     printf 'model_share_shard name=%s size=%s\n' "${shard##*/}" "$size"
 done
 printf '%s\n' '=== TYPE2_MODEL_SHARE_SHARDS_END ==='

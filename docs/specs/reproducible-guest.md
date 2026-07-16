@@ -17,7 +17,7 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 `/init`只挂载proc、sysfs和devtmpfs，打印boot与Type-2设备事实，再`exec /bin/guest-workload`。一个source commit的`guest-profile.json`只声明一个workload。更换workload需要新的source commit、profile hash、guest bytes和OCI digest；运行时没有mode选择，也不能替换initramfs文件。
 
-首个workload是`model-share-probe`。它按冻结接口把`kimi-model`挂载到`/mnt/models/kimi-k2.6-iq1_m`，保存`/proc/mounts`原文，回显task nonce，要求恰好六个GGUF分片并逐片打印名称和字节数，最后证明创建新文件失败。分片枚举只读取目录元数据，不读取模型内容；host/guest身份对应由后续运行任务比较这些事实。它不调用llama，不运行tiny、paired case或benchmark。
+首个workload是`model-share-probe`。它按冻结接口把`kimi-model`挂载到`/mnt/models/kimi-k2.6-iq1_m`，保存`/proc/mounts`原文，回显task nonce，要求恰好六个GGUF分片并用声明的`stat`逐片打印名称和字节数，最后证明创建新文件失败。分片枚举只读取目录元数据，不读取模型内容，也不依赖最小initramfs没有创建的`/dev/fd`兼容链接；host/guest身份对应由后续运行任务比较这些事实。它不调用llama，不运行tiny、paired case或benchmark。
 
 ## 输入与身份
 

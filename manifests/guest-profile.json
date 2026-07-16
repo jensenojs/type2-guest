@@ -41,6 +41,7 @@
     "/usr/bin/ls",
     "/usr/bin/mkdir",
     "/usr/bin/mount",
+    "/usr/bin/stat",
     "/usr/bin/sync",
     "/usr/bin/touch",
     "/usr/bin/uname"

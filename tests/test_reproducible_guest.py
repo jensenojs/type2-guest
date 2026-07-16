@@ -30,6 +30,12 @@ class ReproducibleGuestContract(unittest.TestCase):
         for forbidden in ("base_initrd", "base_payload", "payload.ext4", "manifests/inputs.json"):
             self.assertNotIn(forbidden, build)
 
+    def test_poweroff_is_tracked_by_the_guest_source(self):
+        profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
+        self.assertNotIn("/usr/sbin/poweroff", profile["userland"])
+        helper = (ROOT / "rootfs/guest_poweroff.c").read_text()
+        self.assertIn("LINUX_REBOOT_CMD_POWER_OFF", helper)
+
 
 if __name__ == "__main__":
     unittest.main()

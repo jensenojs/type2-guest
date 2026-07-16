@@ -12,7 +12,7 @@ for path in \
     AGENTS.md README.md \
     docs/specs/reproducible-guest.md \
     manifests/artifact-contract.json manifests/guest-profile.json \
-    rootfs/init workloads/model-share-probe \
+    rootfs/init rootfs/guest_poweroff.c workloads/model-share-probe \
     scripts/AGENTS.md scripts/build_guest.sh scripts/cnb_git_askpass.sh \
     scripts/guest_artifact.py scripts/materialize_inputs.sh scripts/publish_guest.sh \
     scripts/write_newc.py \

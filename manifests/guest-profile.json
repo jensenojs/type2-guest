@@ -43,8 +43,7 @@
     "/usr/bin/mount",
     "/usr/bin/sync",
     "/usr/bin/touch",
-    "/usr/bin/uname",
-    "/usr/sbin/poweroff"
+    "/usr/bin/uname"
   ],
   "outputs": [
     {

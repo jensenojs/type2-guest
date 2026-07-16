@@ -31,7 +31,7 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 `materialize_inputs.sh`从private sibling仓库checkout exact control commit，要求其正式artifact manifest与guest profile逐字段相同，再调用各组件自己的`pull_component.sh`。type2-guest不复制kernel或CXLMemSim的OCI解释与局部验证逻辑。
 
-`build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`，将全部文件mtime归零。`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime后写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
+`build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`。固定toolchain没有稳定的`poweroff`路径，本仓的tracked `guest_poweroff.c`直接调用Linux power-off reboot command并安装为`/sbin/poweroff`；其编译结果和动态依赖进入initramfs文件图。全部文件mtime归零后，`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
 
 build manifest保存profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
 

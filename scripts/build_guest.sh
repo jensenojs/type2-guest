@@ -4,6 +4,7 @@ set -euo pipefail
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly PROFILE=${ROOT}/manifests/guest-profile.json
 readonly INIT_SOURCE=${ROOT}/rootfs/init
+readonly POWEROFF_SOURCE=${ROOT}/rootfs/guest_poweroff.c
 
 die() {
     printf 'error: %s\n' "$*" >&2
@@ -17,10 +18,10 @@ readonly KERNEL=${INPUTS}/linux-cxl-type2/boot/bzImage
 readonly SHIM=${INPUTS}/cxlmemsim/guest/libcuda.so.1
 readonly MATERIALIZATION=${INPUTS}/materialization.json
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
-for path in "$KERNEL" "$SHIM" "$MATERIALIZATION" "$INIT_SOURCE"; do
+for path in "$KERNEL" "$SHIM" "$MATERIALIZATION" "$INIT_SOURCE" "$POWEROFF_SOURCE"; do
     [[ -f $path ]] || die "missing input: $path"
 done
-for command in python3 gzip find sort touch cmp install cp ln sha256sum git; do
+for command in python3 gzip find sort touch cmp install cp ln sha256sum git cc; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done
 
@@ -45,14 +46,17 @@ install -m 0755 "$WORKLOAD_SOURCE" "$TREE/$WORKLOAD_INSTALL"
 install -m 0755 "$SHIM" "$TREE/lib/libcuda.so.1"
 ln -s libcuda.so.1 "$TREE/lib/libcuda.so"
 ln -s ../proc/mounts "$TREE/etc/mtab"
+cc -O2 -Wall -Wextra "$POWEROFF_SOURCE" -o "$OUTPUT/guest-poweroff"
+install -m 0755 "$OUTPUT/guest-poweroff" "$TREE/sbin/poweroff"
 
-python3 - "$PROFILE" "$SHIM" "$TREE" <<'PY'
+python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" <<'PY'
 import json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
 profile=Path(sys.argv[1])
 shim=Path(sys.argv[2])
-tree=Path(sys.argv[3])
+poweroff=Path(sys.argv[3])
+tree=Path(sys.argv[4])
 sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
@@ -83,18 +87,22 @@ def install(source: Path, destination: Path) -> None:
 for source in sources[:-1]:
     install(source,source)
 
-# The shim is installed under the stable guest ABI path above; only its dependencies
-# retain their host absolute paths.
-output=subprocess.check_output(["ldd",str(shim.resolve())],text=True,stderr=subprocess.STDOUT)
-for line in output.splitlines():
-    if "not found" in line:
-        raise SystemExit(f"missing dynamic dependency for {shim}: {line.strip()}")
-    match=re.search(r"=>\s+(/\S+)",line)
-    if match is None:
-        match=re.match(r"\s*(/\S+)\s+\(",line)
-    if match is not None:
-        dependency=Path(match.group(1))
-        install(dependency,dependency)
+def install_dependencies(binary: Path) -> None:
+    output=subprocess.check_output(["ldd",str(binary.resolve())],text=True,stderr=subprocess.STDOUT)
+    for line in output.splitlines():
+        if "not found" in line:
+            raise SystemExit(f"missing dynamic dependency for {binary}: {line.strip()}")
+        match=re.search(r"=>\s+(/\S+)",line)
+        if match is None:
+            match=re.match(r"\s*(/\S+)\s+\(",line)
+        if match is not None:
+            dependency=Path(match.group(1))
+            install(dependency,dependency)
+
+# These binaries have stable guest paths created by the shell; their dependency
+# closure still retains the toolchain absolute paths.
+install_dependencies(shim)
+install_dependencies(poweroff)
 PY
 
 find "$TREE" -exec touch -h -d @0 {} +
@@ -148,5 +156,6 @@ manifest={
 PY
 
 rm -rf "$TREE"
+rm -f "$OUTPUT/guest-poweroff"
 bash "$ROOT/scripts/verify_guest.sh" "$OUTPUT"
 printf 'guest_build=pass\noutput_dir=%s\n' "$OUTPUT"

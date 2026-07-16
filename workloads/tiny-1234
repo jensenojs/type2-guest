@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+
+finish() {
+    local rc=$1
+    sync || true
+    poweroff -f || true
+    exit "$rc"
+}
+
+trap 'rc=$?; printf "tiny_probe=fail rc=%s\n" "$rc"; finish "$rc"' ERR
+
+printf '%s\n' '=== TYPE2_TINY_DEVICES_BEGIN ==='
+ls -l /dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0
+printf '%s\n' '=== TYPE2_TINY_DEVICES_END ==='
+
+export LD_LIBRARY_PATH=/lib
+/bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+
+printf '%s\n' 'tiny_probe=pass'
+finish 0

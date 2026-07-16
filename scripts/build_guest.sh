@@ -49,7 +49,7 @@ ln -s ../proc/mounts "$TREE/etc/mtab"
 cc -O2 -Wall -Wextra "$POWEROFF_SOURCE" -o "$OUTPUT/guest-poweroff"
 install -m 0755 "$OUTPUT/guest-poweroff" "$TREE/sbin/poweroff"
 
-python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" <<'PY'
+python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" <<'PY'
 import json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
@@ -57,6 +57,7 @@ profile=Path(sys.argv[1])
 shim=Path(sys.argv[2])
 poweroff=Path(sys.argv[3])
 tree=Path(sys.argv[4])
+inputs=Path(sys.argv[5])
 sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
@@ -86,6 +87,12 @@ def install(source: Path, destination: Path) -> None:
 
 for source in sources[:-1]:
     install(source,source)
+
+workload=json.load(open(profile))["workload"]
+for item in workload.get("files", []):
+    source=inputs/item["source"]
+    destination=Path("/")/item["install_path"]
+    install(source,destination)
 
 def install_dependencies(binary: Path) -> None:
     output=subprocess.check_output(["ldd",str(binary.resolve())],text=True,stderr=subprocess.STDOUT)

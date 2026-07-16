@@ -9,8 +9,25 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReproducibleGuestContract(unittest.TestCase):
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
-        self.assertEqual(profile["workload"]["name"], "model-share-probe")
+        self.assertEqual(profile["workload"]["name"], "tiny-1234")
         self.assertEqual([item["path"] for item in profile["outputs"]], ["bzImage", "initrd.cpio.gz"])
+
+    def test_tiny_workload_consumes_source_owned_probe(self):
+        profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
+        self.assertEqual(
+            profile["workload"]["files"],
+            [
+                {
+                    "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
+                    "install_path": "bin/cuda-runtime-dlopen-kernel-probe",
+                },
+                {"source": "cxlmemsim/guest/libtiny_cuda.so", "install_path": "lib/libtiny_cuda.so"},
+            ],
+        )
+        workload = (ROOT / "workloads/tiny-1234").read_text()
+        self.assertIn("/dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0", workload)
+        self.assertIn("/bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so", workload)
+        self.assertIn("tiny_probe=pass", workload)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

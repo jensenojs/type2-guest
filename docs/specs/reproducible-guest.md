@@ -15,9 +15,11 @@ fixed toolchain userland ────────────┤       -> sorted
 tracked init + one workload ─────────┘       -> bzImage + initrd.cpio.gz
 ```
 
-`/init`只挂载proc、sysfs和devtmpfs，打印boot与Type-2设备事实，再`exec /bin/guest-workload`。一个source commit的`guest-profile.json`只声明一个workload。更换workload需要新的source commit、profile hash、guest bytes和OCI digest；运行时没有mode选择，也不能替换initramfs文件。
+`/init`只挂载proc、sysfs和devtmpfs，打印boot与Type-2设备事实，再`exec /bin/guest-workload`。一个source commit的`guest-profile.json`只声明一个workload。更换workload需要新的source commit、profile hash、guest bytes和OCI digest；运行时没有mode选择，也不能替换initramfs文件。profile可以给这个workload声明来自已materialize上游组件的附带文件；builder只按`source/install_path`复制并收集动态依赖，不根据workload名称选择文件。
 
 首个workload是`model-share-probe`。它按冻结接口把`kimi-model`挂载到`/mnt/models/kimi-k2.6-iq1_m`，保存`/proc/mounts`原文，回显task nonce，要求恰好六个GGUF分片并用声明的`stat`逐片打印名称和字节数，最后证明创建新文件失败。分片枚举只读取目录元数据，不读取模型内容，也不依赖最小initramfs没有创建的`/dev/fd`兼容链接；host/guest身份对应由后续运行任务比较这些事实。它不调用llama，不运行tiny、paired case或benchmark。
+
+后续`tiny-1234` workload复用同一个builder。CUDA probe与DSO由CXLMemSim源码owner使用固定CUDA profile生成并进入正式组件制品；guest profile只从该exact artifact把两项文件安装到`/bin`与`/lib`。CUDA runtime静态进入两个ELF，系统动态依赖继续由builder收集。type2-guest不保存这两个binary，也不从历史opaque payload抽取它们。
 
 ## 输入与身份
 

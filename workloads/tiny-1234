@@ -15,6 +15,7 @@ ls -l /dev/cxl/cache0 /dev/cxl/mem0
 printf '%s\n' '=== TYPE2_TINY_DEVICES_END ==='
 
 export LD_LIBRARY_PATH=/lib:/usr/local/cuda/lib64
+export CXL_CUDA_HIDE_LIBRARY_LOAD_DATA=1
 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
 
 printf '%s\n' 'tiny_probe=pass'

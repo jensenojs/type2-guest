@@ -23,6 +23,9 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("trans=virtio,version=9p2000.L,cache=mmap,ro", workload)
         self.assertIn("kimi-model", workload)
         self.assertIn("/mnt/models/kimi-k2.6-iq1_m", workload)
+        self.assertIn("TYPE2_MODEL_SHARE_SHARDS_BEGIN", workload)
+        self.assertIn("${#shards[@]} -eq 6", workload)
+        self.assertIn("model_share_shard name=%s size=%s", workload)
         self.assertIn("model_share_write_rejected=true", workload)
 
     def test_build_does_not_read_opaque_seed(self):

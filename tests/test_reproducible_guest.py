@@ -9,21 +9,20 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReproducibleGuestContract(unittest.TestCase):
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
-        self.assertEqual(profile["workload"]["name"], "kimi-same-vm-paired")
+        self.assertEqual(profile["workload"]["name"], "type2-cuda-attribute-probe")
         self.assertEqual([item["path"] for item in profile["outputs"]], ["bzImage", "initrd.cpio.gz"])
 
-    def test_paired_workload_consumes_source_owned_components(self):
+    def test_tiny_workload_consumes_the_attribute_probe_inputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
-        self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
-        self.assertEqual(
-            files["concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"],
-            "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
-        )
-        self.assertEqual(files["llama-cpp/bin/llama-completion"], "opt/llama/bin/llama-completion")
-        self.assertEqual(
-            set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
-        )
+        self.assertEqual(profile["workload"]["source"], "workloads/tiny-1234")
+        self.assertEqual(files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"], "bin/cuda-runtime-dlopen-kernel-probe")
+        self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
+        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
+        cxlmemsim = profile["inputs"]["cxlmemsim"]
+        self.assertEqual(cxlmemsim["control_commit"], "678a9809be3c5205eb302dd092aaf5424350e3df")
+        self.assertEqual(cxlmemsim["artifact"]["source_commit"], "be47b81eccf9b6ecc29d659f4c3ef1bebb2ea8d3")
+        self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:7f90ee6fbaad9ad0a3354e7b208b028d67cd716ef63cc3eec2babb4e0fb0106b")
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

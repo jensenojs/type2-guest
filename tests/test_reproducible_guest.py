@@ -21,9 +21,9 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
         self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
         cxlmemsim = profile["inputs"]["cxlmemsim"]
-        self.assertEqual(cxlmemsim["control_commit"], "21b1de369369ba25f94e87da5df23880810ca9f0")
-        self.assertEqual(cxlmemsim["artifact"]["source_commit"], "1fb650bd45e4662d150169afae764de9a6ba76d9")
-        self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:6bab4dd7a22a4af067216a4a2e1a6755f7545654b32096aaebe95e0c789c41ef")
+        self.assertEqual(cxlmemsim["control_commit"], "1bb8b4cb4978e1874304e1e5bed73cac28ac6cd7")
+        self.assertEqual(cxlmemsim["artifact"]["source_commit"], "966a323d5f0ebada851bcf5db301387b01e49459")
+        self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:c68258383c19ee9ac6e9074b38634af822a54b93096c49950401af05fb5bbf4c")
 
     def test_tiny_workload_uses_the_same_formal_case_lifecycle_as_kimi(self):
         workload = (ROOT / "workloads/tiny-1234").read_text()

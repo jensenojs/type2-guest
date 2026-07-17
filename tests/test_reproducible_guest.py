@@ -33,6 +33,19 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("application_exit=$?", workload)
         self.assertIn("CXL_CUDA_DEBUG=1", workload)
 
+    def test_case_begin_ack_keeps_run_binding_distinct_from_host_config_binding(self):
+        for workload_path, binding_name in (
+            ("workloads/tiny-1234", "binding"),
+            ("workloads/kimi-same-vm-paired", "BINDING"),
+        ):
+            workload = (ROOT / workload_path).read_text()
+            binding = "${" + binding_name + "}"
+            self.assertIn(
+                f"binding={binding}\\ config_binding=([1-9][0-9]*)$",
+                workload,
+            )
+            self.assertNotIn(f"config_binding={binding}$", workload)
+
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()
         self.assertIn("exec /bin/guest-workload", init)

@@ -103,6 +103,12 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('for run in 1 2', publish)
         self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
 
+    def test_component_build_event_emits_the_shared_lifecycle_markers(self):
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        self.assertIn("guest_reproducibility=pass", pipeline)
+        self.assertIn("component_build=pass", pipeline)
+        self.assertIn("component_publish=pass", (ROOT / "scripts/publish_guest.sh").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

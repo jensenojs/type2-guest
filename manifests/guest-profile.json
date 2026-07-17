@@ -7,6 +7,10 @@
     "install_path": "bin/guest-workload",
     "files": [
       {
+        "source": "cxlmemsim/guest/cxl-gpu-case",
+        "install_path": "bin/cxl-gpu-case"
+      },
+      {
         "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
         "install_path": "bin/cuda-runtime-dlopen-kernel-probe"
       },

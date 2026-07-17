@@ -16,6 +16,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
         self.assertEqual(profile["workload"]["source"], "workloads/tiny-1234")
+        self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
         self.assertEqual(files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"], "bin/cuda-runtime-dlopen-kernel-probe")
         self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
         self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
@@ -23,6 +24,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(cxlmemsim["control_commit"], "678a9809be3c5205eb302dd092aaf5424350e3df")
         self.assertEqual(cxlmemsim["artifact"]["source_commit"], "be47b81eccf9b6ecc29d659f4c3ef1bebb2ea8d3")
         self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:7f90ee6fbaad9ad0a3354e7b208b028d67cd716ef63cc3eec2babb4e0fb0106b")
+
+    def test_tiny_workload_uses_the_same_formal_case_lifecycle_as_kimi(self):
+        workload = (ROOT / "workloads/tiny-1234").read_text()
+        self.assertIn("cxl_tiny_binding=", workload)
+        self.assertIn("cxl-gpu-case begin --case baseline", workload)
+        self.assertIn("cxl-gpu-case end --epoch", workload)
+        self.assertIn("application_exit=$?", workload)
+        self.assertIn("CXL_CUDA_DEBUG=1", workload)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

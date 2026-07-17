@@ -10,12 +10,42 @@ finish() {
 
 trap 'rc=$?; printf "tiny_probe=fail rc=%s\n" "$rc"; finish "$rc"' ERR
 
+binding=
+for parameter in $(cat /proc/cmdline); do
+    case "$parameter" in
+        cxl_tiny_binding=*) binding=${parameter#cxl_tiny_binding=} ;;
+    esac
+done
+[[ $binding =~ ^[1-9][0-9]*$ ]] || {
+    printf '%s\n' 'tiny_probe=fail reason=missing-or-invalid-cxl-tiny-binding' >&2
+    finish 1
+}
+
 printf '%s\n' '=== TYPE2_TINY_DEVICES_BEGIN ==='
 ls -l /dev/cxl/cache0 /dev/cxl/mem0
 printf '%s\n' '=== TYPE2_TINY_DEVICES_END ==='
 
+begin_ack=$(/bin/cxl-gpu-case begin --case baseline --binding "$binding")
+printf '%s\n' "$begin_ack"
+[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=1\ case=baseline\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${binding}\ config_binding=${binding}$ ]] || {
+    printf '%s\n' 'tiny_probe=fail reason=malformed-case-begin-ack' >&2
+    finish 1
+}
+epoch=${BASH_REMATCH[1]}
+
 export LD_LIBRARY_PATH=/lib:/usr/local/cuda/lib64
-/bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+set +e
+CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+application_exit=$?
+set -e
+
+end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$binding")
+printf '%s\n' "$end_ack"
+[[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=1\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${binding}$ ]] || {
+    printf '%s\n' 'tiny_probe=fail reason=malformed-case-end-ack' >&2
+    finish 1
+}
+[[ $application_exit -eq 0 ]] || finish "$application_exit"
 
 printf '%s\n' 'tiny_probe=pass'
 finish 0

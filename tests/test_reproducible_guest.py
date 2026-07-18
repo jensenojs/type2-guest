@@ -9,21 +9,42 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReproducibleGuestContract(unittest.TestCase):
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
-        self.assertEqual(profile["workload"]["name"], "kimi-same-vm-paired")
+        self.assertEqual(profile["workload"]["name"], "type2-cuda-attribute-probe")
         self.assertEqual([item["path"] for item in profile["outputs"]], ["bzImage", "initrd.cpio.gz"])
 
-    def test_paired_workload_consumes_source_owned_components(self):
+    def test_tiny_workload_consumes_the_attribute_probe_inputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
+        self.assertEqual(profile["workload"]["source"], "workloads/tiny-1234")
         self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
-        self.assertEqual(
-            files["concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"],
-            "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
-        )
-        self.assertEqual(files["llama-cpp/bin/llama-completion"], "opt/llama/bin/llama-completion")
-        self.assertEqual(
-            set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
-        )
+        self.assertEqual(files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"], "bin/cuda-runtime-dlopen-kernel-probe")
+        self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
+        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
+        cxlmemsim = profile["inputs"]["cxlmemsim"]
+        self.assertEqual(cxlmemsim["control_commit"], "2525dd94fc3786498f6ccdab2c64968fabd44ca6")
+        self.assertEqual(cxlmemsim["artifact"]["source_commit"], "0eb10a038d3594d9e3d7f419043b9473a9d37df0")
+        self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:c46c8d14e00f21d640e11f063b6202e2a95d35b61e71caafd10525f02243ed2c")
+
+    def test_tiny_workload_uses_the_same_formal_case_lifecycle_as_kimi(self):
+        workload = (ROOT / "workloads/tiny-1234").read_text()
+        self.assertIn("cxl_tiny_binding=", workload)
+        self.assertIn("cxl-gpu-case begin --case baseline", workload)
+        self.assertIn("cxl-gpu-case end --epoch", workload)
+        self.assertIn("application_exit=$?", workload)
+        self.assertIn("CXL_CUDA_DEBUG=1", workload)
+
+    def test_case_begin_ack_keeps_run_binding_distinct_from_host_config_binding(self):
+        for workload_path, binding_name in (
+            ("workloads/tiny-1234", "binding"),
+            ("workloads/kimi-same-vm-paired", "BINDING"),
+        ):
+            workload = (ROOT / workload_path).read_text()
+            binding = "${" + binding_name + "}"
+            self.assertIn(
+                f"binding={binding}\\ config_binding=([1-9][0-9]*)$",
+                workload,
+            )
+            self.assertNotIn(f"config_binding={binding}$", workload)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()
@@ -81,6 +102,12 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
         self.assertIn('for run in 1 2', publish)
         self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
+
+    def test_component_build_event_emits_the_shared_lifecycle_markers(self):
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        self.assertIn("guest_reproducibility=pass", pipeline)
+        self.assertIn("component_build=pass", pipeline)
+        self.assertIn("component_publish=pass", (ROOT / "scripts/publish_guest.sh").read_text())
 
 
 if __name__ == "__main__":

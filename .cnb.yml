@@ -52,6 +52,7 @@ $:
             cmp "$PWD/.work/guest-a/initrd.cpio.gz" "$PWD/.work/guest-b/initrd.cpio.gz"
             cmp "$PWD/.work/guest-a/guest-build-manifest.json" "$PWD/.work/guest-b/guest-build-manifest.json"
             printf '%s\n' 'guest_reproducibility=pass'
+            printf '%s\n' 'component_build=pass'
         - name: publish Type-2 guest component
           script: |
             bash scripts/publish_guest.sh "$PWD/.work/guest-a"

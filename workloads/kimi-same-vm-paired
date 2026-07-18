@@ -58,7 +58,7 @@ run_case() {
 
     begin_ack=$(/bin/cxl-gpu-case begin --case "$case_name" --binding "$BINDING")
     printf '%s\n' "$begin_ack" >"$case_dir/begin-ack.txt"
-    [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${case_name}\ epoch=([0-9]+)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=${BINDING}$ ]] ||
+    [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${case_name}\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
         die "malformed begin acknowledgement for $case_name"
     epoch=${BASH_REMATCH[1]}
 

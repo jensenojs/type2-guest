@@ -21,7 +21,7 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 后续`tiny-1234` workload复用同一个builder。CUDA probe与DSO由CXLMemSim源码owner使用固定CUDA profile生成并进入正式组件制品；guest profile只从该exact artifact把两项文件安装到`/bin`与`/lib`。CUDA runtime静态进入两个ELF，系统动态依赖继续由builder收集。type2-guest不保存这两个binary，也不从历史opaque payload抽取它们。
 
-`kimi-same-vm-paired` workload在启动导师benchmark前要求driver创建的`/dev/cxl/cache0`和`/dev/cxl/mem0`，以及声明安装的`/bin/cxl-gpu-case`。它不要求`/dev/cxl_gpu0`：当前CUDA shim按PCI vendor/device发现Type-2设备，再映射同一PCI function的`resource2`作为BAR2 command transport。当前kernel没有创建名为`cxl_gpu0`的设备节点；它的tmatmul CSR接口在硬件出现相应寄存器时注册为`cxl_tmatmul<bus><slot><function>`，也不被shim或paired supervisor消费。`/init`在workload退出后记录退出码、同步并关机，使preflight或benchmark失败都能作为本次guest的确定终态返回host。
+`kimi-same-vm-paired` workload通过只读virtiofs把`kimi-model`挂载到固定模型目录，paired结果目录继续使用独立9P共享；两个case在同一个guest boot中消费同一模型mount。它在启动导师benchmark前要求driver创建的`/dev/cxl/cache0`和`/dev/cxl/mem0`，以及声明安装的`/bin/cxl-gpu-case`。它不要求`/dev/cxl_gpu0`：当前CUDA shim按PCI vendor/device发现Type-2设备，再映射同一PCI function的`resource2`作为BAR2 command transport。当前kernel没有创建名为`cxl_gpu0`的设备节点；它的tmatmul CSR接口在硬件出现相应寄存器时注册为`cxl_tmatmul<bus><slot><function>`，也不被shim或paired supervisor消费。`/init`在workload退出后记录退出码、同步并关机，使preflight或benchmark失败都能作为本次guest的确定终态返回host。
 
 ## 输入与身份
 
@@ -45,4 +45,4 @@ publisher生成确定性`component.tar.zst`和manifest，输出结构化`CNB_OUT
 
 以下任一情况直接失败：input manifest漂移、动态依赖`not found`、输出目录已存在、opaque seed被读取、init或workload不一致、两次initrd不同、archive多出文件、candidate source/profile不匹配。没有base initrd、base payload、占位payload.ext4、运行时shim替换、host/native/CPU fallback。
 
-这组证据只能证明guest字节可重建和恢复。9P实际挂载、nonce、只读、Type-2 tiny、Kimi correctness与TPS由cxl-lab运行任务证明。
+这组证据只能证明guest字节可重建和恢复。模型virtiofs、结果9P、只读、Type-2 tiny、Kimi correctness与TPS由cxl-lab运行任务证明。

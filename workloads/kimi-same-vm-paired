@@ -19,7 +19,7 @@ for path in /dev/cxl/cache0 /dev/cxl/mem0 /bin/cxl-gpu-case \
 done
 
 mkdir -p "$MODEL_MOUNT" "$RUN_MOUNT"
-mount -t 9p -o trans=virtio,version=9p2000.L,cache=mmap,ro kimi-model "$MODEL_MOUNT"
+mount -t virtiofs -o ro kimi-model "$MODEL_MOUNT"
 mount -t 9p -o trans=virtio,version=9p2000.L,cache=none paired-run "$RUN_MOUNT"
 [[ -f $CONTRACT ]] || die "missing paired run contract"
 

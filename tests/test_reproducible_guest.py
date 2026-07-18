@@ -61,7 +61,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         required_device_paths = "/dev/cxl/cache0 /dev/cxl/mem0 /bin/cxl-gpu-case"
         self.assertIn(required_device_paths, workload)
         self.assertNotIn("/dev/cxl_gpu0", workload)
-        self.assertIn("cache=mmap,ro kimi-model", workload)
+        self.assertIn('mount -t virtiofs -o ro kimi-model "$MODEL_MOUNT"', workload)
         self.assertIn("cache=none paired-run", workload)
         self.assertIn("cxl-gpu-case begin", workload)
         self.assertIn("cxl-gpu-case end", workload)

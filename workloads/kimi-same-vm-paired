@@ -56,7 +56,9 @@ emit_failed_case_logs() {
     local log_path
     for log_path in \
         "$RUN_MOUNT/cases/$case_name/logs/benchmark-driver.stderr" \
-        "$RUN_MOUNT/cases/$case_name/logs/$case_name.stderr"; do
+        "$RUN_MOUNT/cases/$case_name/logs/$case_name.stderr" \
+        "$RUN_MOUNT/cases/$case_name/logs/core-capture-status.txt" \
+        "$RUN_MOUNT/cases/$case_name/logs/guest-kernel-after-failure.log"; do
         [[ -f $log_path ]] || continue
         printf '=== KIMI_CASE_FAILURE_LOG_BEGIN case=%s source=%s ===\n' \
             "$case_name" "${log_path##*/}" >&2
@@ -69,9 +71,18 @@ emit_failed_case_logs() {
 run_case() {
     local case_name=$1
     local case_dir=$RUN_MOUNT/cases/$case_name
-    local begin_ack epoch application_exit end_ack
+    local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
     mkdir -p "$case_dir/logs"
     cp "$RUN_MOUNT/guest-boot-id.txt" "$case_dir/guest-boot-id.txt"
+
+    core_pattern=$case_dir/logs/kimi-core-$case_name.%e.%p.%t
+    if printf '%s\n' "$core_pattern" >/proc/sys/kernel/core_pattern &&
+        printf '0x11\n' >/proc/self/coredump_filter && ulimit -c unlimited; then
+        printf 'core_capture=enabled filter=0x11 pattern=%s\n' "$core_pattern" \
+            >"$case_dir/logs/core-capture-status.txt"
+    else
+        printf 'core_capture=unavailable\n' >"$case_dir/logs/core-capture-status.txt"
+    fi
 
     begin_ack=$(/bin/cxl-gpu-case begin --case "$case_name" --binding "$BINDING")
     printf '%s\n' "$begin_ack" >"$case_dir/begin-ack.txt"
@@ -82,6 +93,7 @@ run_case() {
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+        CXL_CUDA_DEBUG=1 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \
         KIMI_TPS_CASES="$case_name" KIMI_TPS_BASELINE_WITH_SHIM=1 \
@@ -98,12 +110,28 @@ run_case() {
     application_exit=$?
     set -e
     if [[ $application_exit -ne 0 ]]; then
+        if ! dmesg >"$case_dir/logs/guest-kernel-after-failure.log"; then
+            printf 'guest_kernel_log=unavailable\n' >"$case_dir/logs/guest-kernel-after-failure.log"
+        fi
+        core_count=0
+        for core_path in "$case_dir"/logs/kimi-core-"$case_name".*; do
+            [[ -f $core_path ]] || continue
+            core_count=$((core_count + 1))
+            printf 'core_file=%s size=%s\n' "${core_path##*/}" "$(stat -c %s "$core_path")" \
+                >>"$case_dir/logs/core-capture-status.txt"
+        done
+        printf 'core_count=%s\n' "$core_count" >>"$case_dir/logs/core-capture-status.txt"
         emit_failed_case_logs "$case_name"
     fi
     printf '%s\n' "$application_exit" >"$case_dir/application-exit.txt"
 
-    end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$BINDING")
+    if end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$BINDING"); then
+        end_rc=0
+    else
+        end_rc=$?
+    fi
     printf '%s\n' "$end_ack" >"$case_dir/end-ack.txt"
+    [[ $end_rc -eq 0 ]] || die "$case_name end acknowledgement failed with exit $end_rc"
     [[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${BINDING}$ ]] ||
         die "malformed end acknowledgement for $case_name"
     [[ $application_exit -eq 0 ]] || die "$case_name benchmark exited $application_exit"

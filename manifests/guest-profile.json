@@ -112,6 +112,7 @@
     "/usr/bin/cat",
     "/usr/bin/cp",
     "/usr/bin/date",
+    "/usr/bin/dmesg",
     "/usr/bin/dirname",
     "/usr/bin/env",
     "/usr/bin/grep",

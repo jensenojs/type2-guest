@@ -2,8 +2,8 @@
   "schema_version": 1,
   "component": "type2-guest",
   "workload": {
-    "name": "type2-cuda-attribute-probe",
-    "source": "workloads/tiny-1234",
+    "name": "kimi-same-vm-paired",
+    "source": "workloads/kimi-same-vm-paired",
     "install_path": "bin/guest-workload",
     "files": [
       {
@@ -11,16 +11,61 @@
         "install_path": "bin/cxl-gpu-case"
       },
       {
-        "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
-        "install_path": "bin/cuda-runtime-dlopen-kernel-probe"
+        "source": "concordia/bench/kimi_k26_tps/parse_kimi_tps.py",
+        "install_path": "opt/concordia/bench/kimi_k26_tps/parse_kimi_tps.py"
       },
       {
-        "source": "cxlmemsim/guest/libtiny_cuda.so",
-        "install_path": "lib/libtiny_cuda.so"
+        "source": "concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
+        "install_path": "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"
+      },
+      {
+        "source": "concordia/tools/run_kimi_k26_iq1m_bitnet.sh",
+        "install_path": "opt/concordia/tools/run_kimi_k26_iq1m_bitnet.sh"
+      },
+      {
+        "source": "llama-cpp/bin/llama-completion",
+        "install_path": "opt/llama/bin/llama-completion"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-base.so.0",
+        "install_path": "opt/llama/bin/libggml-base.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cpu.so.0",
+        "install_path": "opt/llama/bin/libggml-cpu.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cuda.so.0",
+        "install_path": "opt/llama/bin/libggml-cuda.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml.so.0",
+        "install_path": "opt/llama/bin/libggml.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama-common.so.0",
+        "install_path": "opt/llama/bin/libllama-common.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama.so.0",
+        "install_path": "opt/llama/bin/libllama.so.0"
       }
     ]
   },
   "inputs": {
+    "concordia": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
+      "control_commit": "e5aa81677cabecf1b236a6ad1dbdc9c260b0bbdc",
+      "manifest_path": "manifests/artifacts/concordia.json",
+      "artifact": {
+        "archive_sha256": "17abfa78af1c761b0f74abed2ec61d23e0fc7c2fd541fcd098f02689167f96e5",
+        "digest": "sha256:975dc017f1925fe2388dfb3a044c1d5ccb07b59ad02d167318f774580c01fa38",
+        "manifest_sha256": "3ad80f042f7cbf50b194124652f861f5038876e27e80303cae5799df3d692557",
+        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d",
+        "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
+        "source_commit": "293806e77a4b651bd25f18948623017d3231f866"
+      }
+    },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
       "control_commit": "3664ffbb3758c9466c315e0af1a63e01530f6818",
@@ -36,28 +81,50 @@
     },
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
-      "control_commit": "2525dd94fc3786498f6ccdab2c64968fabd44ca6",
+      "control_commit": "fbbc66f3bb37dfd23ede2eeb73a6544bc51dd071",
       "manifest_path": "manifests/artifacts/cxlmemsim.json",
       "artifact": {
-        "archive_sha256": "41181e440f1cf82ea011abd39ca679480512a8850cbd272c24f6e1ae0a2afd8d",
-        "digest": "sha256:c46c8d14e00f21d640e11f063b6202e2a95d35b61e71caafd10525f02243ed2c",
-        "manifest_sha256": "4b4f10ad6c27f23bfd9137ec8d1421d35e12825acf28d4fed4788bafdf5fa139",
+        "archive_sha256": "f00ad3cf9367dcb48d2caf3c89e8a089e5d5d4427ead2368228d977eba254d4e",
+        "digest": "sha256:570ef35ec807241b8490787308ababe849e0170ca3ef13059a8fc4a5bac7879a",
+        "manifest_sha256": "1fa09042ad40c9b0e25e1dc5215e7e75b33c2d0d58faa25527053ffb37997f28",
         "profile_sha256": "dabedc019d7e0926779e73c78fc7f5ec27cff7bdd910eead83bccfc91dc84425",
         "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
-        "source_commit": "0eb10a038d3594d9e3d7f419043b9473a9d37df0"
+        "source_commit": "4bb5a5b8f8071fe87c5e81aad647939d43635bfc"
+      }
+    },
+    "llama-cpp": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
+      "control_commit": "1fb3a21b5bfb05f5a8966c7e9b26ca1ac44ff246",
+      "manifest_path": "manifests/artifacts/llama-cpp.json",
+      "artifact": {
+        "archive_sha256": "1efc8d13c584f35920da1ec13cb7a04ce163d20f775b8059e6fc547fac328a45",
+        "digest": "sha256:dea95df648a8e2112635d49d73234a3ef4c6d714153c265ef6291c74c91b5d0e",
+        "manifest_sha256": "ed620c1503ec3f48802169a714fefd4ac30c7989750a7c66469d035cff012178",
+        "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
+        "source_commit": "c8728ddbe1f2af6e028028ccbe2c68cfb458d82d"
       }
     }
   },
   "userland": [
     "/bin/bash",
+    "/usr/bin/basename",
     "/usr/bin/cat",
+    "/usr/bin/cp",
+    "/usr/bin/date",
+    "/usr/bin/dirname",
+    "/usr/bin/env",
     "/usr/bin/grep",
     "/usr/bin/ls",
     "/usr/bin/mkdir",
     "/usr/bin/mount",
+    "/usr/bin/python3",
+    "/usr/bin/rm",
     "/usr/bin/stat",
     "/usr/bin/sync",
+    "/usr/bin/tail",
     "/usr/bin/touch",
+    "/usr/bin/timeout",
     "/usr/bin/uname"
   ],
   "outputs": [

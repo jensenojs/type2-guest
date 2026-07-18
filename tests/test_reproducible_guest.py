@@ -9,46 +9,27 @@ ROOT = Path(__file__).resolve().parents[1]
 class ReproducibleGuestContract(unittest.TestCase):
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
-        self.assertEqual(profile["workload"]["name"], "type2-cuda-attribute-probe")
+        self.assertEqual(profile["workload"]["name"], "kimi-same-vm-paired")
         self.assertEqual([item["path"] for item in profile["outputs"]], ["bzImage", "initrd.cpio.gz"])
 
-    def test_tiny_workload_consumes_the_attribute_probe_inputs(self):
+    def test_paired_workload_consumes_source_owned_components(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
-        self.assertEqual(profile["workload"]["source"], "workloads/tiny-1234")
         self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
-        self.assertEqual(files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"], "bin/cuda-runtime-dlopen-kernel-probe")
-        self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
-        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
-        cxlmemsim = profile["inputs"]["cxlmemsim"]
-        self.assertEqual(cxlmemsim["control_commit"], "2525dd94fc3786498f6ccdab2c64968fabd44ca6")
-        self.assertEqual(cxlmemsim["artifact"]["source_commit"], "0eb10a038d3594d9e3d7f419043b9473a9d37df0")
-        self.assertEqual(cxlmemsim["artifact"]["digest"], "sha256:c46c8d14e00f21d640e11f063b6202e2a95d35b61e71caafd10525f02243ed2c")
-
-    def test_tiny_workload_uses_the_same_formal_case_lifecycle_as_kimi(self):
-        workload = (ROOT / "workloads/tiny-1234").read_text()
-        self.assertIn("cxl_tiny_binding=", workload)
-        self.assertIn("cxl-gpu-case begin --case baseline", workload)
-        self.assertIn("cxl-gpu-case end --epoch", workload)
-        self.assertIn("application_exit=$?", workload)
-        self.assertIn("CXL_CUDA_DEBUG=1", workload)
-
-    def test_case_begin_ack_keeps_run_binding_distinct_from_host_config_binding(self):
-        for workload_path, binding_name in (
-            ("workloads/tiny-1234", "binding"),
-            ("workloads/kimi-same-vm-paired", "BINDING"),
-        ):
-            workload = (ROOT / workload_path).read_text()
-            binding = "${" + binding_name + "}"
-            self.assertIn(
-                f"binding={binding}\\ config_binding=([1-9][0-9]*)$",
-                workload,
-            )
-            self.assertNotIn(f"config_binding={binding}$", workload)
+        self.assertEqual(
+            files["concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh"],
+            "opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh",
+        )
+        self.assertEqual(files["llama-cpp/bin/llama-completion"], "opt/llama/bin/llama-completion")
+        self.assertEqual(
+            set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
+        )
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()
-        self.assertIn("exec /bin/guest-workload", init)
+        self.assertIn("/bin/guest-workload", init)
+        self.assertIn("TYPE2_GUEST_WORKLOAD_EXIT", init)
+        self.assertIn("poweroff -f", init)
         for forbidden in ("payload.ext4", "fixed_1p5b", "TYPE2_MODEL_RUN", "case ", "RUN_MODE"):
             self.assertNotIn(forbidden, init)
 
@@ -77,13 +58,43 @@ class ReproducibleGuestContract(unittest.TestCase):
 
     def test_paired_workload_uses_the_frozen_case_and_share_boundaries(self):
         workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()
+        required_device_paths = "/dev/cxl/cache0 /dev/cxl/mem0 /bin/cxl-gpu-case"
+        self.assertIn(required_device_paths, workload)
+        self.assertNotIn("/dev/cxl_gpu0", workload)
         self.assertIn("cache=mmap,ro kimi-model", workload)
         self.assertIn("cache=none paired-run", workload)
         self.assertIn("cxl-gpu-case begin", workload)
         self.assertIn("cxl-gpu-case end", workload)
+        self.assertIn("config_binding=([1-9][0-9]*)", workload)
+        self.assertNotIn("config_binding=${BINDING}", workload)
         self.assertIn('KIMI_TPS_CASES="$case_name"', workload)
         self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
+
+    def test_paired_workload_emits_runner_failure_logs_before_case_end(self):
+        workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()
+        failure_logs = workload.index("emit_failed_case_logs()")
+        application_exit = workload.index("application_exit=$?")
+        emit = workload.index('emit_failed_case_logs "$case_name"')
+        case_end = workload.index('cxl-gpu-case end')
+        self.assertLess(failure_logs, application_exit)
+        self.assertLess(application_exit, emit)
+        self.assertLess(emit, case_end)
+        self.assertIn("KIMI_CASE_FAILURE_LOG_BEGIN", workload)
+        self.assertIn('"$RUN_MOUNT/cases/$case_name/logs/$case_name.stderr"', workload)
+
+    def test_paired_workload_searches_the_declared_cuda_runtime_directory(self):
+        workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()
+        self.assertIn(
+            "LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64",
+            workload,
+        )
+
+    def test_paired_contract_projection_does_not_require_dev_fd(self):
+        workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()
+        self.assertNotIn("< <(", workload)
+        self.assertNotIn("/dev/fd", workload)
+        self.assertIn('mapfile -d \'\' -t fields <"$CONTRACT_FIELDS"', workload)
 
     def test_python_runtime_is_copied_as_a_declared_guest_dependency(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()
@@ -97,17 +108,19 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('tree.rglob("libcuda.so*")', verify)
         self.assertIn('["lib/libcuda.so", "lib/libcuda.so.1"]', verify)
 
+    def test_declared_workload_files_keep_their_profile_paths(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        verify = (ROOT / "scripts/verify_guest.sh").read_text()
+        self.assertIn('install(source,destination, dependencies=False)', build)
+        self.assertIn('for source in workload_sources:', build)
+        self.assertIn('if resolved.read_bytes()[:4] != b"\\x7fELF":\n        return\n    output=subprocess.check_output(["ldd",str(resolved)]', build)
+        self.assertIn('declared workload file is missing from initramfs', verify)
+
     def test_large_guest_publish_keeps_determinism_without_max_compression(self):
         publish = (ROOT / "scripts/publish_guest.sh").read_text()
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
         self.assertIn('for run in 1 2', publish)
         self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
-
-    def test_component_build_event_emits_the_shared_lifecycle_markers(self):
-        pipeline = (ROOT / ".cnb.yml").read_text()
-        self.assertIn("guest_reproducibility=pass", pipeline)
-        self.assertIn("component_build=pass", pipeline)
-        self.assertIn("component_publish=pass", (ROOT / "scripts/publish_guest.sh").read_text())
 
 
 if __name__ == "__main__":

@@ -75,7 +75,7 @@ def install_python_stdlib(python: Path) -> None:
         ignore=lambda _directory,names: [name for name in names if name in ignored or name.endswith((".pyc",".pyo"))],
     )
 
-def install(source: Path, destination: Path) -> None:
+def install(source: Path, destination: Path, dependencies: bool = True) -> None:
     resolved=source.resolve(strict=True)
     key=str(resolved)
     if key in seen:
@@ -87,7 +87,7 @@ def install(source: Path, destination: Path) -> None:
     target.chmod(stat.S_IMODE(resolved.stat().st_mode))
     if destination == Path("/usr/bin/python3"):
         install_python_stdlib(resolved)
-    if resolved.read_bytes()[:4] != b"\x7fELF":
+    if not dependencies or resolved.read_bytes()[:4] != b"\x7fELF":
         return
     output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT)
     for line in output.splitlines():
@@ -106,16 +106,21 @@ for source in sources[:-1]:
     install(source,source)
 
 workload=json.load(open(profile))["workload"]
+workload_sources=[]
 for item in workload.get("files", []):
     source=inputs/item["source"]
     destination=Path("/")/item["install_path"]
-    install(source,destination)
+    install(source,destination, dependencies=False)
+    workload_sources.append(source)
 
 def install_dependencies(binary: Path) -> None:
-    output=subprocess.check_output(["ldd",str(binary.resolve())],text=True,stderr=subprocess.STDOUT)
+    resolved=binary.resolve(strict=True)
+    if resolved.read_bytes()[:4] != b"\x7fELF":
+        return
+    output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT)
     for line in output.splitlines():
         if "not found" in line:
-            raise SystemExit(f"missing dynamic dependency for {binary}: {line.strip()}")
+            raise SystemExit(f"missing dynamic dependency for {resolved}: {line.strip()}")
         match=re.search(r"=>\s+(/\S+)",line)
         if match is None:
             match=re.match(r"\s*(/\S+)\s+\(",line)
@@ -124,6 +129,9 @@ def install_dependencies(binary: Path) -> None:
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
             install(dependency,dependency)
+
+for source in workload_sources:
+    install_dependencies(source)
 
 # These binaries have stable guest paths created by the shell; their dependency
 # closure still retains the toolchain absolute paths.

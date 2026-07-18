@@ -12,4 +12,11 @@ uname -a
 ls -l /dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0 2>&1 || true
 printf '%s\n' '=== TYPE2_GUEST_BOOT_END ==='
 
-exec /bin/guest-workload
+set +e
+/bin/guest-workload
+workload_rc=$?
+set -e
+printf '=== TYPE2_GUEST_WORKLOAD_EXIT rc=%s ===\n' "$workload_rc"
+sync
+poweroff -f
+exit "$workload_rc"

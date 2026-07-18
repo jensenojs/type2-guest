@@ -67,6 +67,9 @@ if (tree/"init").read_bytes()!=(root/"rootfs/init").read_bytes():
 workload=profile["workload"]
 if (tree/workload["install_path"]).read_bytes()!=(root/workload["source"]).read_bytes():
     raise SystemExit("tracked workload differs from initramfs")
+for item in workload.get("files", []):
+    if not (tree/item["install_path"]).is_file():
+        raise SystemExit(f"declared workload file is missing from initramfs: {item['install_path']}")
 if not (tree/"lib/libcuda.so.1").is_file():
     raise SystemExit("guest shim is missing from initramfs")
 cuda_libraries=[path.relative_to(tree).as_posix() for path in tree.rglob("libcuda.so*")]

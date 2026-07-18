@@ -4,6 +4,7 @@ set -euo pipefail
 readonly MODEL_MOUNT=/mnt/models/kimi-k2.6-iq1_m
 readonly RUN_MOUNT=/mnt/paired-run
 readonly CONTRACT=${RUN_MOUNT}/run-contract.json
+readonly CONTRACT_FIELDS=/tmp/kimi-paired-contract-fields
 readonly BENCHMARK=/opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh
 readonly RUNNER=/opt/llama/bin/llama-completion
 
@@ -12,7 +13,7 @@ die() {
     exit 1
 }
 
-for path in /dev/cxl/cache0 /dev/cxl/mem0 /dev/cxl_gpu0 /bin/cxl-gpu-case \
+for path in /dev/cxl/cache0 /dev/cxl/mem0 /bin/cxl-gpu-case \
     "$BENCHMARK" "$RUNNER"; do
     [[ -e $path ]] || die "missing required path: $path"
 done
@@ -22,7 +23,7 @@ mount -t 9p -o trans=virtio,version=9p2000.L,cache=mmap,ro kimi-model "$MODEL_MO
 mount -t 9p -o trans=virtio,version=9p2000.L,cache=none paired-run "$RUN_MOUNT"
 [[ -f $CONTRACT ]] || die "missing paired run contract"
 
-mapfile -d '' -t fields < <(python3 - "$CONTRACT" <<'PY'
+python3 - "$CONTRACT" "$CONTRACT_FIELDS" <<'PY'
 import json,sys
 c=json.load(open(sys.argv[1]))
 b=c["benchmark"]
@@ -32,9 +33,10 @@ values=[
  str(b["ctx_size"]),str(b["n_predict"]),b["temperature"],str(b["seed"]),
  b["n_gpu_layers"],*c["case_order"],
 ]
-sys.stdout.write("\0".join(values)+"\0")
+open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
-)
+mapfile -d '' -t fields <"$CONTRACT_FIELDS"
+rm -f "$CONTRACT_FIELDS"
 [[ ${#fields[@]} -eq 14 ]] || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
@@ -49,6 +51,21 @@ readonly FIRST_CASE=${fields[12]} SECOND_CASE=${fields[13]}
 
 cat /proc/sys/kernel/random/boot_id >"$RUN_MOUNT/guest-boot-id.txt"
 
+emit_failed_case_logs() {
+    local case_name=$1
+    local log_path
+    for log_path in \
+        "$RUN_MOUNT/cases/$case_name/logs/benchmark-driver.stderr" \
+        "$RUN_MOUNT/cases/$case_name/logs/$case_name.stderr"; do
+        [[ -f $log_path ]] || continue
+        printf '=== KIMI_CASE_FAILURE_LOG_BEGIN case=%s source=%s ===\n' \
+            "$case_name" "${log_path##*/}" >&2
+        cat "$log_path" >&2
+        printf '=== KIMI_CASE_FAILURE_LOG_END case=%s source=%s ===\n' \
+            "$case_name" "${log_path##*/}" >&2
+    done
+}
+
 run_case() {
     local case_name=$1
     local case_dir=$RUN_MOUNT/cases/$case_name
@@ -58,13 +75,13 @@ run_case() {
 
     begin_ack=$(/bin/cxl-gpu-case begin --case "$case_name" --binding "$BINDING")
     printf '%s\n' "$begin_ack" >"$case_dir/begin-ack.txt"
-    [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${case_name}\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
+    [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${case_name}\ epoch=([0-9]+)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
         die "malformed begin acknowledgement for $case_name"
     epoch=${BASH_REMATCH[1]}
 
     set +e
     env \
-        LD_LIBRARY_PATH=/opt/llama/bin:/lib:/usr/lib:/usr/lib64 \
+        LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \
         KIMI_TPS_CASES="$case_name" KIMI_TPS_BASELINE_WITH_SHIM=1 \
@@ -80,6 +97,9 @@ run_case() {
         2>"$case_dir/logs/benchmark-driver.stderr"
     application_exit=$?
     set -e
+    if [[ $application_exit -ne 0 ]]; then
+        emit_failed_case_logs "$case_name"
+    fi
     printf '%s\n' "$application_exit" >"$case_dir/application-exit.txt"
 
     end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$BINDING")

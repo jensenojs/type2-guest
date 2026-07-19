@@ -4,6 +4,26 @@
 
 本仓库负责把声明的kernel、guest shim和rootfs输入组装成最终Type-2 guest输入。linux-cxl-type2负责kernel/driver源码，CXLMemSim负责guest shim源码，cxl-lab负责选择组件digest并运行QEMU；本仓不接管这些职责。
 
+## 全链路位置
+
+```text
+linux-cxl-type2 kernel + CXLMemSim guest shim + rootfs/init/workload
+                              |
+                              v
+                     type2-guest [this repository]
+                              |
+                              v
+                bzImage + initrd + file manifest
+                              |
+                              v
+                   QEMU cxl-type2 -> Concordia / NVIDIA
+
+cxl-models contributes a task-scoped readonly virtiofs model view at run time;
+cxl-lab selects every input and executes the formal paired contract.
+```
+
+本仓的输出是可以独立恢复的guest文件图。模型文件由运行任务挂载，组件CUDA执行由guest shim、QEMU和Concordia共同承担。
+
 项目目标、正确性阶梯和CNB/Kimi边界由`/home/jensen/Projects/cxl-memsim/AGENTS.md`定义。云端认证、registry和任务操作遵循`/home/jensen/Projects/cxl-cloud/AGENTS.md`。
 
 ## Source Authority

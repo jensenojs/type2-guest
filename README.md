@@ -1,9 +1,24 @@
 # CXL Type-2 Guest
 
-本仓库保存CXL Type-2 guest的组装源码、输入身份和最终guest制品入口。它消费linux-cxl-type2提供的kernel、CXLMemSim提供的guest shim以及显式声明的rootfs输入，不复制这些上游组件的源码。
+本仓把已声明的kernel、guest CUDA shim、rootfs用户态与一个workload组装成可恢复的Type-2 guest制品。它提供`bzImage`、`initrd.cpio.gz`和逐文件manifest，供`cxl-lab`的QEMU run使用。
 
-当前可重建入口从正式kernel、正式guest shim、固定toolchain userland、tracked init和一个tracked workload生成`bzImage`与`initrd.cpio.gz`。首个workload只验证Kimi只读9P共享接口；tiny与paired Kimi使用相同builder形成各自不可变guest digest。
+## 全链路位置
 
-历史fixed-1.5B opaque seed仍作为迁移oracle保留，不进入新guest的构建输入。
+```text
+linux-cxl-type2 kernel + CXLMemSim guest shim + rootfs inputs
+                         |
+                         v
+                 type2-guest builder
+                         |
+                         v
+             bzImage + initrd + manifest
+                         |
+                         v
+        QEMU cxl-type2 -> Concordia / NVIDIA L40
+                         ^
+             cxl-models provides a task-scoped readonly virtiofs model view
+```
 
-Kimi K2.6模型由`cxl-models`提供，不进入本仓源码或guest制品。
+Kimi模型由`cxl-models`恢复为task级普通文件视图，再以只读virtiofs提供给paired guest。9P服务于paired result与历史的独立共享probe；它不定义正式Kimi模型供给路径。
+
+`manifests/guest-profile.json`定义可重建guest的输入，`scripts/AGENTS.md`说明组装、验证和恢复入口，`docs/evidence/`记录真实build与run。历史fixed-1.5B opaque seed保留为迁移oracle；它与可重建guest使用不同输入合同。

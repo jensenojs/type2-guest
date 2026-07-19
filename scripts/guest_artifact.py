@@ -80,6 +80,8 @@ def create(args: argparse.Namespace) -> None:
     profile_sha = hashlib.sha256(canonical(profile)).hexdigest()
     if build_manifest.get("profile_sha256") != profile_sha:
         raise SystemExit("guest build manifest profile mismatch")
+    if build_manifest.get("component") != profile_component:
+        raise SystemExit("guest build manifest component mismatch")
     if build_manifest.get("source_commit") != args.source_commit:
         raise SystemExit("guest build manifest source mismatch")
     manifest = {

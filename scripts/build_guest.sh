@@ -203,7 +203,7 @@ for path in sorted(tree.rglob("*"),key=lambda p:p.relative_to(tree).as_posix()):
     files.append(fact(path,path.relative_to(tree).as_posix()))
 manifest={
     "schema_version":1,
-    "component":"type2-guest",
+    "component":profile["component"],
     "source_commit":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
     "profile_sha256":hashlib.sha256(canonical).hexdigest(),
     "workload":profile["workload"],

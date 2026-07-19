@@ -37,7 +37,7 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 `build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`。固定toolchain没有稳定的`poweroff`路径，本仓的tracked `guest_poweroff.c`直接调用Linux power-off reboot command并安装为`/sbin/poweroff`；其编译结果和动态依赖进入initramfs文件图。全部文件mtime归零后，`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
 
-build manifest保存profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
+build manifest保存profile component、profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。`build_guest.sh`与`verify_guest.sh`都要求这个 component 等于显式profile的 component；publisher也重复检查该等式后才写 OCI manifest。OCI repository以当前Git仓为根：正式Kimi guest使用`docker.cnb.cool/gevico.online/jensen/type2-guest`，独立tiny guest使用它的`/type2-tiny-guest`子路径。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
 
 ## 发布与失败语义
 

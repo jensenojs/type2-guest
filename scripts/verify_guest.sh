@@ -65,6 +65,8 @@ profile=json.load(open(profile_path))
 canonical=(json.dumps(profile,sort_keys=True,separators=(",",":"))+"\n").encode()
 if hashlib.sha256(canonical).hexdigest()!=manifest["profile_sha256"]:
     raise SystemExit("guest profile hash mismatch")
+if manifest.get("component") != profile.get("component"):
+    raise SystemExit("guest build manifest component mismatch")
 
 def sha(path):
     digest=hashlib.sha256()

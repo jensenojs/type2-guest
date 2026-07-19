@@ -1,5 +1,9 @@
+import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 
@@ -30,6 +34,10 @@ class ReproducibleGuestContract(unittest.TestCase):
         contract = json.loads((ROOT / "manifests/type2-tiny-guest-artifact-contract.json").read_text())
         self.assertEqual(profile["component"], "type2-tiny-guest")
         self.assertEqual(contract["component"], profile["component"])
+        self.assertEqual(
+            contract["artifact_repository"],
+            "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-tiny-guest",
+        )
         self.assertEqual(profile["workload"]["name"], "tiny-1234")
         self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
@@ -39,6 +47,56 @@ class ReproducibleGuestContract(unittest.TestCase):
             "bin/cuda-runtime-dlopen-kernel-probe",
         )
         self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
+
+    def test_publisher_rejects_build_manifest_from_another_guest_component(self):
+        profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
+        contract = json.loads((ROOT / "manifests/type2-tiny-guest-artifact-contract.json").read_text())
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary_path = Path(temporary)
+            payload = temporary_path / "payload"
+            payload.mkdir()
+            (payload / "bzImage").write_bytes(b"kernel")
+            (payload / "initrd.cpio.gz").write_bytes(b"initrd")
+            profile_path = temporary_path / "profile.json"
+            contract_path = temporary_path / "contract.json"
+            build_manifest_path = temporary_path / "guest-build-manifest.json"
+            output_path = temporary_path / "manifest.json"
+            profile_path.write_text(json.dumps(profile))
+            contract_path.write_text(json.dumps(contract))
+            canonical = json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n"
+            build_manifest_path.write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "component": "type2-guest",
+                        "source_commit": "f" * 40,
+                        "profile_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
+                    }
+                )
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/guest_artifact.py"),
+                    "create-manifest",
+                    "--payload",
+                    str(payload),
+                    "--profile",
+                    str(profile_path),
+                    "--contract",
+                    str(contract_path),
+                    "--build-manifest",
+                    str(build_manifest_path),
+                    "--source-commit",
+                    "f" * 40,
+                    "--output",
+                    str(output_path),
+                ],
+                capture_output=True,
+                text=True,
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("guest build manifest component mismatch", result.stderr)
 
     def test_kimi_and_tiny_profiles_keep_workload_payloads_separate(self):
         kimi = json.loads((ROOT / "manifests/guest-profile.json").read_text())

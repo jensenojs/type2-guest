@@ -25,6 +25,31 @@ class ReproducibleGuestContract(unittest.TestCase):
             set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
         )
 
+    def test_tiny_profile_has_its_own_component_and_only_tiny_inputs(self):
+        profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
+        contract = json.loads((ROOT / "manifests/type2-tiny-guest-artifact-contract.json").read_text())
+        self.assertEqual(profile["component"], "type2-tiny-guest")
+        self.assertEqual(contract["component"], profile["component"])
+        self.assertEqual(profile["workload"]["name"], "tiny-1234")
+        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
+        files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
+        self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
+        self.assertEqual(
+            files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"],
+            "bin/cuda-runtime-dlopen-kernel-probe",
+        )
+        self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
+
+    def test_kimi_and_tiny_profiles_keep_workload_payloads_separate(self):
+        kimi = json.loads((ROOT / "manifests/guest-profile.json").read_text())
+        tiny = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
+        kimi_sources = {item["source"] for item in kimi["workload"]["files"]}
+        tiny_sources = {item["source"] for item in tiny["workload"]["files"]}
+        self.assertNotIn("cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe", kimi_sources)
+        self.assertNotIn("cxlmemsim/guest/libtiny_cuda.so", kimi_sources)
+        self.assertNotIn("llama-cpp/bin/llama-completion", tiny_sources)
+        self.assertNotIn("concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh", tiny_sources)
+
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()
         self.assertIn("/bin/guest-workload", init)
@@ -121,6 +146,23 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
         self.assertIn('for run in 1 2', publish)
         self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
+
+    def test_guest_entrypoints_require_explicit_profile_and_contract(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        verify = (ROOT / "scripts/verify_guest.sh").read_text()
+        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
+        publish = (ROOT / "scripts/publish_guest.sh").read_text()
+        pull = (ROOT / "scripts/pull_guest.sh").read_text()
+        for script in (build, verify, materialize, publish, pull):
+            self.assertIn("--profile", script)
+            self.assertIn("--hint", script)
+        for script in (publish, pull):
+            self.assertIn("--contract", script)
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        self.assertIn("api_trigger_tiny_component_build_publish:", pipeline)
+        self.assertIn("api_trigger_tiny_component_fresh_pull:", pipeline)
+        self.assertIn("manifests/tiny-1234-profile.json", pipeline)
+        self.assertIn("manifests/type2-tiny-guest-artifact-contract.json", pipeline)
 
 
 if __name__ == "__main__":

@@ -2,8 +2,34 @@
 set -euo pipefail
 
 container_runtime=docker
+profile=
+contract_path=
+
+usage() {
+    printf '%s\n' "usage: $0 --profile PROFILE_JSON --contract ARTIFACT_CONTRACT_JSON [--container-runtime docker|podman] CANDIDATE_JSON OUTPUT_DIR" >&2
+}
+
+hint() {
+    cat <<'EOF'
+agent_hint=problem=A candidate digest alone is insufficient when the guest profile, component identity, or initramfs graph can drift.
+agent_hint=role=Fresh-pulls one declared candidate, validates its OCI blobs and profile/contract identity, extracts its two guest files, and reruns verify_guest.sh with the same profile.
+agent_hint=identity=The profile component and contract component must match the OCI manifest component. Use the tiny profile/contract only for the tiny guest candidate.
+agent_hint=proves=The exact published guest payload can be recovered and its guest file graph matches its build manifest.
+agent_hint=does_not_prove=It does not launch QEMU or establish Type-2/Kimi correctness.
+agent_hint=next=Promote the candidate with component_candidate.py, then compose the appropriate cxl-lab run manifest.
+EOF
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --hint) hint; exit 0 ;;
+        --profile)
+            [[ $# -ge 2 ]] || { printf 'error: --profile requires a value\n' >&2; exit 2; }
+            profile=$2; shift 2 ;;
+        --contract)
+            [[ $# -ge 2 ]] || { printf 'error: --contract requires a value\n' >&2; exit 2; }
+            contract_path=$2; shift 2 ;;
         --container-runtime)
             [[ $# -ge 2 ]] || { printf 'error: --container-runtime requires a value\n' >&2; exit 2; }
             container_runtime=$2; shift 2 ;;
@@ -12,10 +38,7 @@ while [[ $# -gt 0 ]]; do
         *) break ;;
     esac
 done
-if [[ $# -ne 2 ]]; then
-    printf 'usage: %s [--container-runtime docker|podman] CANDIDATE_JSON OUTPUT_DIR\n' "$0" >&2
-    exit 2
-fi
+[[ -n $profile && -n $contract_path && $# -eq 2 ]] || { usage; exit 2; }
 
 case "$container_runtime" in
     docker|podman) ;;
@@ -29,10 +52,13 @@ command -v "$container_runtime" >/dev/null 2>&1 || {
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly CANDIDATE=$(realpath "$1")
 readonly OUTPUT=$2
-readonly CONTRACT=${ROOT}/manifests/artifact-contract.json
-readonly PROFILE=${ROOT}/manifests/guest-profile.json
+readonly CONTRACT=$(realpath "$contract_path")
+readonly PROFILE=$(realpath "$profile")
 readonly WORK=${ROOT}/.work/guest/fresh-pull
 [[ ! -e $OUTPUT ]] || { printf 'error: output exists: %s\n' "$OUTPUT" >&2; exit 1; }
+for path in "$CANDIDATE" "$CONTRACT" "$PROFILE"; do
+    [[ -f $path ]] || { printf 'error: missing input: %s\n' "$path" >&2; exit 1; }
+done
 
 readarray -t candidate < <(python3 - "$CANDIDATE" <<'PY'
 import json,sys
@@ -77,6 +103,7 @@ import hashlib,json,sys
 manifest=json.load(open(sys.argv[1])); profile=json.load(open(sys.argv[2]))
 expected=(json.dumps(profile,sort_keys=True,separators=(",",":"))+"\n").encode()
 if hashlib.sha256(expected).hexdigest()!=sys.argv[4]: raise SystemExit("candidate profile hash mismatch")
+if profile.get("component") != manifest.get("component"): raise SystemExit("profile component does not match artifact manifest")
 if manifest["source"]!={"repository":sys.argv[5],"commit":sys.argv[3]}: raise SystemExit("source identity mismatch")
 if manifest["build"]!={"profile_sha256":sys.argv[4],"toolchain_image":sys.argv[6]}: raise SystemExit("build identity mismatch")
 PY
@@ -90,7 +117,7 @@ fi
 tar --use-compress-program=unzstd --no-same-owner -xf "$WORK/pulled/component.tar.zst" -C "$WORK/extracted"
 python3 "$ROOT/scripts/guest_artifact.py" verify-directory --manifest "$WORK/pulled/manifest.json" --directory "$WORK/extracted"
 python3 "$ROOT/scripts/guest_artifact.py" extract-build-manifest --manifest "$WORK/pulled/manifest.json" --output "$WORK/guest-build-manifest.json"
-bash "$ROOT/scripts/verify_guest.sh" "$WORK/extracted" "$WORK/guest-build-manifest.json"
+bash "$ROOT/scripts/verify_guest.sh" --profile "$PROFILE" "$WORK/extracted" "$WORK/guest-build-manifest.json"
 mkdir -p "$(dirname -- "$OUTPUT")"
 mv "$WORK/extracted" "$OUTPUT"
 printf 'component_fresh_pull=pass\nartifact_reference=%s@%s\nrestored_payload=%s\n' "$REPOSITORY" "$DIGEST" "$OUTPUT"

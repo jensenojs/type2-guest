@@ -2,10 +2,10 @@
 set -euo pipefail
 
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-readonly PROFILE=${ROOT}/manifests/guest-profile.json
 readonly ASKPASS=${ROOT}/scripts/cnb_git_askpass.sh
 readonly WORK=${ROOT}/.work/inputs
 container_runtime=docker
+profile=
 
 die() {
     printf 'error: %s\n' "$*" >&2
@@ -17,8 +17,26 @@ usage() {
     exit 2
 }
 
+hint() {
+    cat <<'EOF'
+agent_hint=problem=Guest construction must pull only the exact component artifacts declared by its selected guest profile.
+agent_hint=role=Clones each profile-declared control commit, checks its official manifest byte-for-byte against the profile, then invokes the producer puller with an explicit container runtime.
+agent_hint=profile=A Kimi profile and a tiny profile are independent input graphs. This command never selects one from the event name or a default workspace path.
+agent_hint=outputs=One restored directory per input plus materialization.json containing the selected profile SHA256 and every control/artifact identity.
+agent_hint=proves=The selected guest profile can recover its declared component files. It does not build, boot, or execute the guest.
+agent_hint=next=Pass the same --profile and the output directory to build_guest.sh.
+EOF
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --help|-h)
+            printf '%s\n' "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] OUTPUT_DIR"
+            exit 0 ;;
+        --hint) hint; exit 0 ;;
+        --profile)
+            [[ $# -ge 2 ]] || usage "--profile requires a value"
+            profile=$2; shift 2 ;;
         --container-runtime)
             [[ $# -ge 2 ]] || usage "--container-runtime requires a value"
             container_runtime=$2; shift 2 ;;
@@ -27,16 +45,21 @@ while [[ $# -gt 0 ]]; do
         *) break ;;
     esac
 done
-[[ $# -eq 1 ]] || usage "usage: $0 [--container-runtime docker|podman] OUTPUT_DIR"
 case "$container_runtime" in
     docker|podman) ;;
     *) usage "--container-runtime must be docker or podman" ;;
 esac
+[[ -n $profile ]] || usage "--profile is required"
+[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] OUTPUT_DIR"
 readonly OUTPUT=$(realpath -m "$1")
+readonly PROFILE=$(realpath "$profile")
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
 : "${CNB_TOKEN_USER_NAME:?CNB_TOKEN_USER_NAME is required}"
 : "${CNB_TOKEN:?CNB_TOKEN is required}"
 
+for path in "$PROFILE" "$ASKPASS"; do
+    [[ -f $path ]] || die "missing input: $path"
+done
 for command in git python3 "$container_runtime"; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done

@@ -2,7 +2,6 @@
 set -euo pipefail
 
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-readonly PROFILE=${ROOT}/manifests/guest-profile.json
 readonly INIT_SOURCE=${ROOT}/rootfs/init
 readonly POWEROFF_SOURCE=${ROOT}/rootfs/guest_poweroff.c
 
@@ -11,14 +10,43 @@ die() {
     exit 1
 }
 
-[[ $# -eq 2 ]] || die "usage: $0 MATERIALIZED_INPUTS OUTPUT_DIR"
+usage() {
+    printf '%s\n' "usage: $0 --profile PROFILE_JSON MATERIALIZED_INPUTS OUTPUT_DIR" >&2
+}
+
+hint() {
+    cat <<'EOF'
+agent_hint=problem=Build one declared Type-2 guest file graph without reading a host seed, previous workspace, or network input.
+agent_hint=role=Consumes one explicit profile and its already-materialized component directories; emits bzImage, initrd.cpio.gz, and guest-build-manifest.json.
+agent_hint=profile=The profile selects exactly one workload. kimi-same-vm-paired and tiny-1234 must use distinct profile files and distinct OCI component identities.
+agent_hint=identity=The output manifest binds canonical profile SHA256, exact materialization input identities, initramfs file graph, kernel, shim, workload, and source commit.
+agent_hint=proves=Deterministic guest assembly only. It does not prove guest boot, CUDA, Type-2 compute, Kimi correctness, or TPS.
+agent_hint=next=Run verify_guest.sh with the same --profile, then publish_guest.sh with the matching profile and artifact contract.
+EOF
+}
+
+profile=
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --hint) hint; exit 0 ;;
+        --profile)
+            [[ $# -ge 2 ]] || die "--profile requires a path"
+            profile=$2; shift 2 ;;
+        -*) die "unknown argument: $1" ;;
+        *) break ;;
+    esac
+done
+[[ -n $profile ]] || { usage; die "--profile is required"; }
+[[ $# -eq 2 ]] || { usage; die "expected MATERIALIZED_INPUTS OUTPUT_DIR"; }
+readonly PROFILE=$(realpath "$profile")
 readonly INPUTS=$(realpath "$1")
 readonly OUTPUT=$2
 readonly KERNEL=${INPUTS}/linux-cxl-type2/boot/bzImage
 readonly SHIM=${INPUTS}/cxlmemsim/guest/libcuda.so.1
 readonly MATERIALIZATION=${INPUTS}/materialization.json
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
-for path in "$KERNEL" "$SHIM" "$MATERIALIZATION" "$INIT_SOURCE" "$POWEROFF_SOURCE"; do
+for path in "$PROFILE" "$KERNEL" "$SHIM" "$MATERIALIZATION" "$INIT_SOURCE" "$POWEROFF_SOURCE"; do
     [[ -f $path ]] || die "missing input: $path"
 done
 for command in python3 gzip find sort touch cmp install cp ln sha256sum git cc; do
@@ -191,5 +219,5 @@ PY
 
 rm -rf "$TREE"
 rm -f "$OUTPUT/guest-poweroff"
-bash "$ROOT/scripts/verify_guest.sh" "$OUTPUT"
+bash "$ROOT/scripts/verify_guest.sh" --profile "$PROFILE" "$OUTPUT"
 printf 'guest_build=pass\noutput_dir=%s\n' "$OUTPUT"

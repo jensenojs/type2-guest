@@ -26,6 +26,11 @@ class MaterializeInputsCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("--container-runtime must be docker or podman", result.stderr)
 
+    def test_missing_profile_is_usage_error_after_runtime_validation(self):
+        result = self.run_script("/unused-output")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--profile is required", result.stderr)
+
     def test_unknown_option_is_usage_error(self):
         result = self.run_script("--unexpected", "/unused-output")
         self.assertEqual(result.returncode, 2)

@@ -66,6 +66,12 @@ def create(args: argparse.Namespace) -> None:
     build_manifest = load(Path(args.build_manifest))
     profile = load(profile_path)
     contract = load(contract_path)
+    profile_component = profile.get("component")
+    contract_component = contract.get("component")
+    if not isinstance(profile_component, str) or not profile_component:
+        raise SystemExit("guest profile component is missing")
+    if profile_component != contract_component:
+        raise SystemExit("guest profile and artifact contract components differ")
     shape = expected_shape(profile)
     files = [file_fact(payload / name, name) for name in FILES]
     actual_shape = [{key: item[key] for key in ("path", "type", "mode")} for item in files]
@@ -78,7 +84,7 @@ def create(args: argparse.Namespace) -> None:
         raise SystemExit("guest build manifest source mismatch")
     manifest = {
         "schema_version": 1,
-        "component": contract["component"],
+        "component": profile_component,
         "source": {
             "repository": contract["source_repository"],
             "commit": args.source_commit,

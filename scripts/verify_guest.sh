@@ -8,7 +8,36 @@ die() {
     exit 1
 }
 
-[[ $# -ge 1 && $# -le 2 ]] || die "usage: $0 OUTPUT_DIR [BUILD_MANIFEST]"
+usage() {
+    printf '%s\n' "usage: $0 --profile PROFILE_JSON OUTPUT_DIR [BUILD_MANIFEST]" >&2
+}
+
+hint() {
+    cat <<'EOF'
+agent_hint=problem=An OCI guest may contain correct outer files but the wrong workload, shim, profile, or initramfs graph.
+agent_hint=role=Recomputes one explicit profile's output and initramfs facts against a guest-build-manifest produced by build_guest.sh.
+agent_hint=profile=Use the same explicit profile passed to build_guest.sh or pull_guest.sh. A Kimi profile cannot verify a tiny guest and vice versa.
+agent_hint=proves=The restored guest file graph, tracked init, workload path, CUDA shim link set, and declared output hashes match the supplied build manifest.
+agent_hint=does_not_prove=It does not boot the guest or execute CUDA/Type-2/Kimi.
+agent_hint=next=Use pull_guest.sh for an OCI fresh pull, then the cxl-lab run manifest for runtime validation.
+EOF
+}
+
+profile=
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --hint) hint; exit 0 ;;
+        --profile)
+            [[ $# -ge 2 ]] || die "--profile requires a path"
+            profile=$2; shift 2 ;;
+        -*) die "unknown argument: $1" ;;
+        *) break ;;
+    esac
+done
+[[ -n $profile ]] || { usage; die "--profile is required"; }
+[[ $# -ge 1 && $# -le 2 ]] || { usage; die "expected OUTPUT_DIR [BUILD_MANIFEST]"; }
+readonly PROFILE=$(realpath "$profile")
 readonly OUTPUT=$(realpath "$1")
 readonly MANIFEST=$(realpath "${2:-${OUTPUT}/guest-build-manifest.json}")
 [[ -f $MANIFEST ]] || die "missing guest build manifest: $MANIFEST"
@@ -23,15 +52,16 @@ trap 'rm -rf "$WORK"' EXIT
     gzip -dc "$OUTPUT/initrd.cpio.gz" | cpio -idmu --quiet
 )
 
-python3 - "$ROOT" "$OUTPUT" "$WORK" "$MANIFEST" <<'PY'
+python3 - "$ROOT" "$PROFILE" "$OUTPUT" "$WORK" "$MANIFEST" <<'PY'
 import hashlib,json,os,stat,sys
 from pathlib import Path
 
 root=Path(sys.argv[1])
-output=Path(sys.argv[2])
-tree=Path(sys.argv[3])
-manifest=json.load(open(sys.argv[4]))
-profile=json.load(open(root/"manifests/guest-profile.json"))
+profile_path=Path(sys.argv[2])
+output=Path(sys.argv[3])
+tree=Path(sys.argv[4])
+manifest=json.load(open(sys.argv[5]))
+profile=json.load(open(profile_path))
 canonical=(json.dumps(profile,sort_keys=True,separators=(",",":"))+"\n").encode()
 if hashlib.sha256(canonical).hexdigest()!=manifest["profile_sha256"]:
     raise SystemExit("guest profile hash mismatch")

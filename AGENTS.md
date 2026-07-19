@@ -26,6 +26,16 @@ cxl-lab selects every input and executes the formal paired contract.
 
 项目目标、正确性阶梯和CNB/Kimi边界由`/home/jensen/Projects/cxl-memsim/AGENTS.md`定义。云端认证、registry和任务操作遵循`/home/jensen/Projects/cxl-cloud/AGENTS.md`。
 
+## 控制仓回链
+
+guest artifact 只提供可恢复的文件图；哪一组组件和模型进入一轮 QEMU run 由控制仓固定。继续追踪时使用：
+
+- [控制仓职责与组合边界](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/AGENTS.md)
+- [source、artifact、run与result字段](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/manifests/AGENTS.md)
+- [candidate、promotion与fresh-pull](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/artifacts/AGENTS.md)
+- [正式运行、observer与result发布](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/run/AGENTS.md)
+- [immutable result、core归档与materialize](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/manifests/results/AGENTS.md)
+
 ## Source Authority
 
 CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2-guest`保存同SHA公开镜像。两个远端不能独立产生历史；跨组件运行只消费cxl-lab source lock声明的exact source。

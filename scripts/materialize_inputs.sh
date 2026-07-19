@@ -5,19 +5,39 @@ readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly PROFILE=${ROOT}/manifests/guest-profile.json
 readonly ASKPASS=${ROOT}/scripts/cnb_git_askpass.sh
 readonly WORK=${ROOT}/.work/inputs
+container_runtime=docker
 
 die() {
     printf 'error: %s\n' "$*" >&2
     exit 1
 }
 
-[[ $# -eq 1 ]] || die "usage: $0 OUTPUT_DIR"
+usage() {
+    printf 'error: %s\n' "$*" >&2
+    exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --container-runtime)
+            [[ $# -ge 2 ]] || usage "--container-runtime requires a value"
+            container_runtime=$2; shift 2 ;;
+        --) shift; break ;;
+        -*) usage "unknown argument: $1" ;;
+        *) break ;;
+    esac
+done
+[[ $# -eq 1 ]] || usage "usage: $0 [--container-runtime docker|podman] OUTPUT_DIR"
+case "$container_runtime" in
+    docker|podman) ;;
+    *) usage "--container-runtime must be docker or podman" ;;
+esac
 readonly OUTPUT=$(realpath -m "$1")
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
 : "${CNB_TOKEN_USER_NAME:?CNB_TOKEN_USER_NAME is required}"
 : "${CNB_TOKEN:?CNB_TOKEN is required}"
 
-for command in git python3 docker; do
+for command in git python3 "$container_runtime"; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done
 
@@ -54,7 +74,7 @@ PY
 
     (
         cd "$source_dir"
-        ORAS_RUNTIME=docker bash scripts/pull_component.sh "$manifest_path" "$output_dir"
+        bash scripts/pull_component.sh --container-runtime "$container_runtime" "$manifest_path" "$output_dir"
     )
 done
 

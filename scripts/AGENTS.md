@@ -16,7 +16,7 @@ verify_guest.sh
   重算输出hash，解包并核对完整initramfs文件图、/init、workload和guest shim
 
 materialize_inputs.sh
-  checkout profile声明的组件control commit，逐字段绑定official artifact manifest，调用组件自己的pull入口
+  checkout profile声明的组件control commit，逐字段绑定official artifact manifest，调用组件自己的pull入口；默认Docker，可显式转发Podman
 
 guest_artifact.py / publish_guest.sh / pull_guest.sh
   生成两文件component-v1 OCI、结构化candidate输出并按digest独立fresh pull
@@ -37,7 +37,8 @@ pull_seed.sh
 ## Input and Output Rules
 
 - `build_guest.sh`、`verify_guest.sh`、`guest_artifact.py`和`seed_artifact.py`不得访问网络。`materialize_inputs.sh`是组件Git与OCI输入边界，只能访问profile声明的private sibling repository并调用上游pull入口。
-- `publish_guest.sh`、`pull_guest.sh`、`publish_seed.sh`和`pull_seed.sh`是registry边界；认证来自运行环境，不读取或输出token。历史seed调用者必须显式设置`ORAS_RUNTIME=podman|docker`；新component lifecycle固定在CNB Docker service执行。
+- `publish_guest.sh`、`pull_guest.sh`、`publish_seed.sh`和`pull_seed.sh`是registry边界；认证来自运行环境，不读取或输出token。`pull_guest.sh`和`materialize_inputs.sh`默认使用CNB的Docker service；本机已验证rootless Podman时调用者必须显式传`--container-runtime podman`，脚本不静默切换。`materialize_inputs.sh`将该参数原样传给profile声明控制commit中的组件puller。历史seed调用者必须显式设置`ORAS_RUNTIME=podman|docker`；新component lifecycle固定在CNB Docker service执行。
+- `materialize_inputs.sh`、`pull_guest.sh`和组件的`pull_component.sh`把未知选项、缺失选项值和非法runtime视为用法错误并以exit 2结束；参数已通过解析后发生的认证、Git、OCI、identity、archive或恢复错误以exit 1结束。调用者据此区分“修正argv”与“检查执行现场”。
 - 所有输入路径必须由调用者显式提供。禁止默认到本地build目录、上一次workspace或tag。
 - `.work/`和归档是生成物，不进入Git。Git只保存合同、candidate、正式digest和证据摘要。
 - 脚本遇到身份不一致必须非零退出，不允许自动选择其他文件、重建seed或跳过校验。

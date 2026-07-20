@@ -77,7 +77,43 @@ ln -s ../proc/mounts "$TREE/etc/mtab"
 cc -O2 -Wall -Wextra "$POWEROFF_SOURCE" -o "$OUTPUT/guest-poweroff"
 install -m 0755 "$OUTPUT/guest-poweroff" "$TREE/sbin/poweroff"
 
-python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" <<'PY'
+mapfile -t ggml_trigger < <(python3 - "$PROFILE" <<'PY'
+import json, pathlib, sys
+
+workload = json.load(open(sys.argv[1]))["workload"]
+trigger = workload.get("ggml_flash_attn_ext_trigger")
+if trigger is None:
+    raise SystemExit(0)
+if set(trigger) != {"source", "include_dir", "library_dir", "install_path"}:
+    raise SystemExit("ggml_flash_attn_ext_trigger must contain source, include_dir, library_dir and install_path")
+for key in ("source", "include_dir", "library_dir", "install_path"):
+    value = pathlib.PurePosixPath(trigger[key])
+    if value.is_absolute() or not value.parts or ".." in value.parts:
+        raise SystemExit(f"ggml_flash_attn_ext_trigger {key} must be a relative path without '..'")
+    print(value)
+PY
+)
+
+ggml_trigger_binary=
+ggml_trigger_library_dir=
+if [[ ${#ggml_trigger[@]} -gt 0 ]]; then
+    [[ ${#ggml_trigger[@]} -eq 4 ]] || die "malformed ggml_flash_attn_ext_trigger profile entry"
+    command -v c++ >/dev/null || die "missing command: c++"
+    ggml_trigger_source=$INPUTS/${ggml_trigger[0]}
+    ggml_trigger_include_dir=$INPUTS/${ggml_trigger[1]}
+    ggml_trigger_library_dir=$INPUTS/${ggml_trigger[2]}
+    ggml_trigger_install=${ggml_trigger[3]}
+    for path in "$ggml_trigger_source" "$ggml_trigger_include_dir" "$ggml_trigger_library_dir/libggml-cuda.so.0" \
+        "$ggml_trigger_library_dir/libggml-base.so.0" "$ggml_trigger_library_dir/libggml.so.0"; do
+        [[ -e $path ]] || die "missing declared GGML trigger build input: $path"
+    done
+    ggml_trigger_binary=$OUTPUT/ggml-flash-attn-ext-trigger
+    c++ -O2 -std=c++17 -I "$ggml_trigger_include_dir" -o "$ggml_trigger_binary" "$ggml_trigger_source" \
+        -L "$ggml_trigger_library_dir" -Wl,-rpath,/opt/llama/bin -Wl,-rpath-link,"$ggml_trigger_library_dir" \
+        -l:libggml-cuda.so.0 -l:libggml-base.so.0 -l:libggml.so.0
+fi
+
+python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" "$ggml_trigger_binary" "$ggml_trigger_library_dir" <<'PY'
 import json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
@@ -86,6 +122,8 @@ shim=Path(sys.argv[2])
 poweroff=Path(sys.argv[3])
 tree=Path(sys.argv[4])
 inputs=Path(sys.argv[5])
+trigger_binary=Path(sys.argv[6]) if sys.argv[6] else None
+trigger_library_dir=Path(sys.argv[7]) if sys.argv[7] else None
 sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
@@ -141,11 +179,22 @@ for item in workload.get("files", []):
     install(source,destination, dependencies=False)
     workload_sources.append(source)
 
+trigger=workload.get("ggml_flash_attn_ext_trigger")
+if trigger is not None:
+    if trigger_binary is None or not trigger_binary.is_file():
+        raise SystemExit("GGML trigger profile is declared but its executable was not built")
+    trigger_destination=Path("/")/trigger["install_path"]
+    install(trigger_binary,trigger_destination,dependencies=False)
+    workload_sources.append(trigger_binary)
+
 def install_dependencies(binary: Path) -> None:
     resolved=binary.resolve(strict=True)
     if resolved.read_bytes()[:4] != b"\x7fELF":
         return
-    output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT)
+    env=os.environ.copy()
+    if trigger_library_dir is not None:
+        env["LD_LIBRARY_PATH"]=str(trigger_library_dir)+(":"+env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    output=subprocess.check_output(["ldd",str(resolved)],text=True,stderr=subprocess.STDOUT,env=env)
     for line in output.splitlines():
         if "not found" in line:
             raise SystemExit(f"missing dynamic dependency for {resolved}: {line.strip()}")

@@ -55,12 +55,20 @@ if [[ $probe_name == cuda_init_suite ]]; then
     cublas_exit=$?
     if [[ $cublas_exit -eq 0 ]]; then
         printf '%s\n' 'cublas_probe=pass'
-        CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
-        tiny_exit=$?
-        if [[ $tiny_exit -eq 0 ]]; then
-            printf '%s\n' 'tiny_probe=pass'
+        LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib \
+            /bin/ggml-flash-attn-ext-trigger
+        ggml_exit=$?
+        if [[ $ggml_exit -eq 0 ]]; then
+            printf '%s\n' 'ggml_probe=pass'
+            CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+            tiny_exit=$?
+            if [[ $tiny_exit -eq 0 ]]; then
+                printf '%s\n' 'tiny_probe=pass'
+            fi
+            application_exit=$tiny_exit
+        else
+            application_exit=$ggml_exit
         fi
-        application_exit=$tiny_exit
     else
         application_exit=$cublas_exit
     fi

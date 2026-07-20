@@ -53,8 +53,34 @@ class ReproducibleGuestContract(unittest.TestCase):
         )
         self.assertEqual(files["llama-cpp/bin/libggml-base.so.0"], "opt/llama/bin/libggml-base.so.0")
         self.assertEqual(files["llama-cpp/bin/libggml-cuda.so.0"], "opt/llama/bin/libggml-cuda.so.0")
+        self.assertEqual(files["llama-cpp/bin/libggml.so.0"], "opt/llama/bin/libggml.so.0")
+        self.assertEqual(
+            profile["source_files"],
+            [
+                {
+                    "input": "cxlmemsim",
+                    "path": "qemu_integration/guest_libcuda/ggml_flash_attn_ext_trigger.cpp",
+                    "install_path": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp",
+                },
+                {
+                    "input": "llama-cpp",
+                    "path": "ggml/include",
+                    "install_path": "source/llama-cpp/ggml/include",
+                },
+            ],
+        )
+        self.assertEqual(
+            profile["workload"]["ggml_flash_attn_ext_trigger"],
+            {
+                "source": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp",
+                "include_dir": "source/llama-cpp/ggml/include",
+                "library_dir": "llama-cpp/bin",
+                "install_path": "bin/ggml-flash-attn-ext-trigger",
+            },
+        )
         self.assertNotIn("cxl-models", profile["inputs"])
         self.assertFalse(any("llama-completion" in source or ".gguf" in source for source in files))
+        self.assertFalse(any(".gguf" in item["path"] for item in profile["source_files"]))
 
     def test_publisher_rejects_build_manifest_from_another_guest_component(self):
         profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
@@ -122,13 +148,29 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("probe_name=cuda_init_suite", workload)
         cublas = workload.index("/lib/libcublas_create_probe.so")
         cublas_pass = workload.index("'cublas_probe=pass'")
-        tiny = workload.index("/lib/libtiny_cuda.so", cublas)
+        ggml = workload.index("/bin/ggml-flash-attn-ext-trigger", cublas)
+        ggml_pass = workload.index("'ggml_probe=pass'")
+        tiny = workload.index("/lib/libtiny_cuda.so", ggml)
         tiny_pass = workload.index("'tiny_probe=pass'")
         case_end = workload.index("cxl-gpu-case end")
         self.assertLess(cublas, cublas_pass)
-        self.assertLess(cublas_pass, tiny)
+        self.assertLess(cublas_pass, ggml)
+        self.assertLess(ggml, ggml_pass)
+        self.assertLess(ggml_pass, tiny)
         self.assertLess(tiny, tiny_pass)
         self.assertLess(tiny_pass, case_end)
+
+    def test_guest_materializer_and_builder_bind_ggml_trigger_to_exact_sources(self):
+        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        self.assertIn('git -C "$source_dir" archive --format=tar "$source_commit" -- "$source_path"', materialize)
+        self.assertIn('"source_files": []', materialize)
+        self.assertNotIn('placeholder', materialize)
+        self.assertIn("ggml_flash_attn_ext_trigger", build)
+        self.assertIn("-l:libggml-cuda.so.0", build)
+        self.assertIn("-l:libggml-base.so.0", build)
+        self.assertIn("-l:libggml.so.0", build)
+        self.assertIn("-Wl,-rpath,/opt/llama/bin", build)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()
@@ -218,7 +260,9 @@ class ReproducibleGuestContract(unittest.TestCase):
         verify = (ROOT / "scripts/verify_guest.sh").read_text()
         self.assertIn('install(source,destination, dependencies=False)', build)
         self.assertIn('for source in workload_sources:', build)
-        self.assertIn('if resolved.read_bytes()[:4] != b"\\x7fELF":\n        return\n    output=subprocess.check_output(["ldd",str(resolved)]', build)
+        self.assertIn('if resolved.read_bytes()[:4] != b"\\x7fELF":\n        return', build)
+        self.assertIn('output=subprocess.check_output(["ldd",str(resolved)]', build)
+        self.assertIn('if "not found" in line:', build)
         self.assertIn('declared workload file is missing from initramfs', verify)
 
     def test_large_guest_publish_keeps_determinism_without_max_compression(self):

@@ -19,7 +19,7 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 首个workload是`model-share-probe`。它按冻结接口把`kimi-model`挂载到`/mnt/models/kimi-k2.6-iq1_m`，保存`/proc/mounts`原文，回显task nonce，要求恰好六个GGUF分片并用声明的`stat`逐片打印名称和字节数，最后证明创建新文件失败。分片枚举只读取目录元数据，不读取模型内容，也不依赖最小initramfs没有创建的`/dev/fd`兼容链接；host/guest身份对应由后续运行任务比较这些事实。它不调用llama，不运行tiny、paired case或benchmark。
 
-后续`tiny-1234` workload复用同一个builder。CUDA probe与DSO由CXLMemSim源码owner使用固定CUDA profile生成并进入正式组件制品；guest profile只从该exact artifact把两项文件安装到`/bin`与`/lib`。CUDA runtime静态进入两个ELF，系统动态依赖继续由builder收集。type2-guest不保存这两个binary，也不从历史opaque payload抽取它们。
+后续`tiny-1234` workload复用同一个builder。CUDA probe与DSO由CXLMemSim源码owner使用固定CUDA profile生成并进入正式组件制品；guest profile只从该exact artifact把这些文件安装到`/bin`与`/lib`。它还可以声明少量`source_files`：materializer从已冻结input的`artifact.source_commit`提取GGML public graph源码和llama公开头文件，builder用同一profile materialized的`libggml-cuda.so.0`、`libggml-base.so.0`和`libggml.so.0`编出guest trigger。CUDA runtime静态进入各ELF，系统动态依赖继续由builder收集。type2-guest不保存这些binary，也不从历史opaque payload抽取它们。
 
 `kimi-same-vm-paired` workload通过只读virtiofs把`kimi-model`挂载到固定模型目录，paired结果目录继续使用独立9P共享；两个case在同一个guest boot中消费同一模型mount。它在启动导师benchmark前要求driver创建的`/dev/cxl/cache0`和`/dev/cxl/mem0`，以及声明安装的`/bin/cxl-gpu-case`。它不要求`/dev/cxl_gpu0`：当前CUDA shim按PCI vendor/device发现Type-2设备，再映射同一PCI function的`resource2`作为BAR2 command transport。当前kernel没有创建名为`cxl_gpu0`的设备节点；它的tmatmul CSR接口在硬件出现相应寄存器时注册为`cxl_tmatmul<bus><slot><function>`，也不被shim或paired supervisor消费。`/init`在workload退出后记录退出码、同步并关机，使preflight或benchmark失败都能作为本次guest的确定终态返回host。
 

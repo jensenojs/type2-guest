@@ -2,6 +2,53 @@
 
 本仓把已声明的kernel、guest CUDA shim、rootfs用户态与一个workload组装成可恢复的Type-2 guest制品。它提供`bzImage`、`initrd.cpio.gz`和逐文件manifest，供`cxl-lab`的QEMU run使用。
 
+## 为什么需要独立的 guest 制品
+
+[QEMU Camp Kimi Type-2项目](https://qemu.gevico.online/tutorial/2026/ch3/qemu-cxlemu/)跨越guest应用、guest kernel、PCI BAR、QEMU设备模型、host CUDA backend和CXLMemSim。每个组件都可以独立build；QEMU真正启动时，kernel、driver、shim、CUDA userland和workload必须出现在同一个guest filesystem中，且动态链接闭包与运行入口必须一致。
+
+`type2-guest`就是这个组合边界。它把各个组件产出的文件组成一张可审计的guest文件图：
+
+```text
+Linux component
+  → bzImage
+
+CXLMemSim component
+  → guest libcuda.so.1
+  → cxl-gpu-case
+  → tiny/cuBLAS/debug probe
+
+llama-cpp component
+  → llama-completion
+  → libggml-cuda.so.0 / libggml-base.so.0
+
+CUDA userland closure
+  → libcudart / libcublas / libcublasLt
+
+workload contract
+  → tiny或Kimi启动脚本
+
+上述文件
+  → initramfs rootfs
+  → initrd.cpio.gz
+```
+
+每个profile只包含它声明的workload和依赖。tiny profile用几分钟级的输入验证CUDA/cuBLAS/Type-2共享边界；Kimi profile包含真实llama/GGML/CUDA userland，模型六分片由run在启动时通过只读virtiofs提供。
+
+## guest 里同时存在的三个视角
+
+```text
+guest kernel视角
+  PCI function → cxl_type2_accel → cache0 / mem0 / HDM-DPA状态
+
+guest CUDA runtime视角
+  libcudart/libcublas → libcuda.so.1 shim → BAR2 command ABI
+
+guest workload视角
+  tiny probe或llama/GGML → allocation/copy/module/kernel/sync → 数值或token
+```
+
+这三个视角在同一guest boot内按时间顺序汇合：kernel先建立设备状态，CUDA shim再建立BAR2通道，workload最后消费这些能力。guest制品的价值在于把这个顺序所需的所有字节固定为一个immutable input。
+
 ## 本仓库在系统中的位置
 
 `type2-guest`负责生成guest操作系统制品。它从已经发布的组件中选择文件，把kernel、driver、CUDA shim、动态库和一个workload放进同一个initramfs，输出QEMU可以直接启动的`bzImage`与`initrd.cpio.gz`。

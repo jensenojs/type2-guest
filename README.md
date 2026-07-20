@@ -112,6 +112,8 @@ CXLMemSim与Concordia/HetGPU由同一个QEMU `cxl-type2`设备模型连接，承
 
 `linux-cxl-type2`提供guest kernel与Type-2 driver源码，负责guest中的PCI/CXL设备发现和内核侧映射边界。导师描述的目标guest节点包括`/dev/cxl/cache0`、`/dev/cxl/mem0`与`/dev/cxl_gpu0`。
 
+这三个节点的源码、Git历史与正式运行调查保存在cxl-lab的[`/dev/cxl_gpu0`设备合同调查](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/cxl-gpu-device-node-contract.md)。该文档记录了检索过的exact commit、`cache0`与`mem0`的创建链和file operations、当前PCI `resource2`消费者、QEMU BAR2注册、tiny与Kimi原始日志，以及继续识别导师环境中`cxl_gpu0`所需的major/minor、sysfs owner和调用者证据。
+
 当前正式guest CUDA transport的源码位于CXLMemSim component内。它扫描`/sys/bus/pci/devices`，按PCI vendor/device ID找到Type-2设备，然后直接打开该设备的`resource2`并mmap BAR2；它没有打开`/dev/cxl_gpu0`。因此当前实际计算链是：
 
 ```text
@@ -121,7 +123,7 @@ guest libcuda shim
   → QEMU cxl-type2 command handler
 ```
 
-设备节点仍然是discovery与driver合同的一部分。若后续把CUDA命令入口收敛到`/dev/cxl_gpu0`，README、shim transport、driver接口、guest profile和cxl-lab oracle必须在同一次结构变更中更新；在源码发生该变化前，不能把`/dev/cxl_gpu0`写成当前CUDA请求的必经层。
+当前运行证据说明缺少`/dev/cxl_gpu0`没有阻断现有BAR2计算链；它没有说明导师的设备合同允许永久缺少该节点。若取得的导师driver或脚本证明CUDA命令必须经`/dev/cxl_gpu0`，README、shim transport、driver接口、guest profile和cxl-lab oracle需要在同一次结构变更中更新。在取得该证据前，不能把`/dev/cxl_gpu0`写成当前CUDA请求的必经层，也不能创建只满足路径检查的空节点或别名。
 
 ## 模型供给与证据边界
 

@@ -29,9 +29,31 @@
       {
         "source": "llama-cpp/bin/libggml-cuda.so.0",
         "install_path": "opt/llama/bin/libggml-cuda.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml.so.0",
+        "install_path": "opt/llama/bin/libggml.so.0"
       }
-    ]
+    ],
+    "ggml_flash_attn_ext_trigger": {
+      "source": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp",
+      "include_dir": "source/llama-cpp/ggml/include",
+      "library_dir": "llama-cpp/bin",
+      "install_path": "bin/ggml-flash-attn-ext-trigger"
+    }
   },
+  "source_files": [
+    {
+      "input": "cxlmemsim",
+      "path": "qemu_integration/guest_libcuda/ggml_flash_attn_ext_trigger.cpp",
+      "install_path": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp"
+    },
+    {
+      "input": "llama-cpp",
+      "path": "ggml/include",
+      "install_path": "source/llama-cpp/ggml/include"
+    }
+  ],
   "inputs": {
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",

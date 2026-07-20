@@ -15,11 +15,11 @@ Linux component
 CXLMemSim component
   → guest libcuda.so.1
   → cxl-gpu-case
-  → tiny/cuBLAS/debug probe
+  → tiny/cuBLAS/debug probe与GGML public graph源码
 
 llama-cpp component
   → llama-completion
-  → libggml-cuda.so.0 / libggml-base.so.0
+  → libggml-cuda.so.0 / libggml-base.so.0 / libggml.so.0
 
 CUDA userland closure
   → libcudart / libcublas / libcublasLt
@@ -32,7 +32,7 @@ workload contract
   → initrd.cpio.gz
 ```
 
-每个profile只包含它声明的workload和依赖。tiny profile用几分钟级的输入验证CUDA/cuBLAS/Type-2共享边界；Kimi profile包含真实llama/GGML/CUDA userland，模型六分片由run在启动时通过只读virtiofs提供。
+每个profile只包含它声明的workload和依赖。tiny profile用几分钟级的输入依次验证cuBLAS初始化、公开GGML flash-attention图和Type-2基础计算；Kimi profile包含真实llama/GGML/CUDA userland，模型六分片由run在启动时通过只读virtiofs提供。
 
 ## guest 里同时存在的三个视角
 
@@ -91,12 +91,12 @@ type2-guest仓
   ├── CXLMemSim component
   │     ├── guest libcuda.so.1
   │     ├── cxl-gpu-case
-  │     └── 当前profile声明的tiny或cuBLAS probe
+  │     └── 当前profile声明的tiny或cuBLAS probe源码
   │
   ├── llama-cpp component
   │     ├── llama-completion，Kimi profile使用
-  │     ├── libggml-cuda.so.0
-  │     └── libggml-base.so.0
+  │     ├── libggml-cuda.so.0 / libggml-base.so.0 / libggml.so.0
+  │     └── tiny profile的exact GGML公开头文件
   │
   └── 对应profile声明的CUDA userland依赖闭包
         ├── libcudart
@@ -115,7 +115,7 @@ cxl-lab current run manifest
       同时固定VM参数、oracle和result repository
 ```
 
-这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile只打包模型无关的CUDA/cuBLAS probe。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
+这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile打包模型无关的CUDA/cuBLAS probe，并从profile冻结的CXLMemSim source commit和llama source commit提取GGML trigger源码与公开头文件，在组装时链接该profile的exact GGML DSO。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
 
 ## QEMU启动后的运行链
 
@@ -124,7 +124,7 @@ cxl-lab current run manifest
 ```text
 guest workload
   ├── Kimi：llama-completion → GGML CUDA backend
-  └── tiny：cuBLAS/CUDA probe
+  └── tiny：cuBLAS初始化 → GGML flash-attention图 → CUDA 1234 probe
           │
           v
 guest CUDA userland

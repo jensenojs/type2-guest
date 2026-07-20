@@ -44,6 +44,8 @@ CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2
 
 可重建guest的当前输入由`manifests/guest-profile.json`拥有。它绑定正式kernel与CXLMemSim artifact的控制commit和完整OCI身份、固定toolchain userland、tracked init、单一workload和两文件输出shape。`scripts/materialize_inputs.sh`调用每个输入组件自己的fresh-pull入口；本仓不重新解释上游payload。
 
+profile可额外声明`source_files`。每项把已声明input的`artifact.source_commit`中的一个相对文件或目录，按显式`install_path`提取到materialized输入的`source/`下，并把逐文件SHA256写入`materialization.json`。tiny profile用它取得GGML trigger源码和冻结llama的公开头文件，再由`build_guest.sh`链接同一profile已经materialize的GGML DSO。这样编译来源、头文件和运行库都能回指到同一组component identity；builder不读取本机checkout。
+
 `manifests/inputs.json`只保留两类历史事实：
 
 - `tiny_replay`保存cxl-lab历史LFS指针对应的四个已观察文件身份，只证明本地tiny现场。
@@ -59,13 +61,14 @@ opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`d
 正式kernel + 正式guest shim
   + 固定toolchain userland及动态依赖
   + 本仓rootfs/init + 一个tracked workload
+  + profile声明的exact source_files（若workload需要构建一个已声明的guest helper）
   → normalized initramfs tree
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 ```
 
 脚本不下载输入、不选择默认路径、不替换未声明文件、不上传制品。`scripts/verify_guest.sh`重新校验输出hash、initrd完整文件图、`/init`、单一workload与guest shim。一个guest artifact只含一个workload；tiny、paired Kimi等后续workload复用builder但产生新的digest。
 
-`manifests/tiny-1234-profile.json`组装同一个tracked workload的两种显式运行形状。普通kernel cmdline只提供`cxl_tiny_binding`时，workload执行原有tiny `1234`计算。cmdline再提供`cxl_cublas_registration_expected=<N>`时，同一case epoch先加载正式llama artifact中的`libggml-cuda.so.0`、`libcublas.so.12`和`libcublasLt.so.12`，要求`cublasCreate_v2`之前的library registration窗口精确覆盖`1..N`并成功destroy handle，然后继续执行原tiny allocation、attribute、occupancy、copy、kernel launch、sync与数值检查。第二段可能产生新的registration，因此计数只属于`CUBLAS_CREATE_PROBE_BEGIN/PASS`之间的第一段窗口。
+`manifests/tiny-1234-profile.json`组装同一个tracked workload的两种显式运行形状。普通kernel cmdline只提供`cxl_tiny_binding`时，workload执行原有tiny `1234`计算。cmdline再提供`cxl_cublas_registration_expected=<N>`时，同一case epoch先加载正式llama artifact中的`libggml-cuda.so.0`、`libcublas.so.12`和`libcublasLt.so.12`，要求`cublasCreate_v2`之前的library registration窗口精确覆盖`1..N`并成功destroy handle。随后它执行以同一exact GGML库构建的公开`ggml_flash_attn_ext`图，检查backend support、compute、synchronize和全零输入对应的数值输出，最后执行原tiny allocation、attribute、occupancy、copy、kernel launch、sync与数值检查。第二段可能产生新的registration，因此计数只属于`CUBLAS_CREATE_PROBE_BEGIN/PASS`之间的第一段窗口。
 
 这个组合形状用于在完整Kimi之前重放共享CUDA初始化和基础计算边界。它不读取Kimi模型，也不证明模型解析、真实Kimi tensor placement、Kimi kernel集合、paired隔离或输出一致。输入计数必须来自exact ELF collector；workload不自行猜测或计算该值。对应run spec、verifier、result发布和正式任务入口由cxl-lab拥有。
 

@@ -8,18 +8,29 @@ finish() {
     exit "$rc"
 }
 
-trap 'rc=$?; printf "tiny_probe=fail rc=%s\n" "$rc"; finish "$rc"' ERR
+probe_name=tiny
+trap 'rc=$?; printf "%s_probe=fail rc=%s\n" "$probe_name" "$rc"; finish "$rc"' ERR
 
 binding=
+cublas_registration_expected=
 for parameter in $(cat /proc/cmdline); do
     case "$parameter" in
         cxl_tiny_binding=*) binding=${parameter#cxl_tiny_binding=} ;;
+        cxl_cublas_registration_expected=*)
+            cublas_registration_expected=${parameter#cxl_cublas_registration_expected=} ;;
     esac
 done
 [[ $binding =~ ^[1-9][0-9]*$ ]] || {
     printf '%s\n' 'tiny_probe=fail reason=missing-or-invalid-cxl-tiny-binding' >&2
     finish 1
 }
+if [[ -n $cublas_registration_expected ]]; then
+    probe_name=cuda_init_suite
+    [[ $cublas_registration_expected =~ ^[1-9][0-9]*$ ]] || {
+        printf '%s\n' 'cublas_probe=fail reason=invalid-registration-count' >&2
+        finish 1
+    }
+fi
 
 printf '%s\n' '=== TYPE2_TINY_DEVICES_BEGIN ==='
 ls -l /dev/cxl/cache0 /dev/cxl/mem0
@@ -35,8 +46,28 @@ epoch=${BASH_REMATCH[1]}
 
 export LD_LIBRARY_PATH=/lib:/usr/local/cuda/lib64
 set +e
-CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
-application_exit=$?
+if [[ $probe_name == cuda_init_suite ]]; then
+    CXL_CUDA_DEBUG=1 \
+    CUBLAS_CREATE_EXPECTED_REGISTRATIONS="$cublas_registration_expected" \
+    CUBLAS_CREATE_GGML_LIBRARY=/opt/llama/bin/libggml-cuda.so.0 \
+    CUBLAS_CREATE_LIBRARY=/usr/local/cuda/lib64/libcublas.so.12 \
+        /bin/cuda-runtime-dlopen-kernel-probe /lib/libcublas_create_probe.so
+    cublas_exit=$?
+    if [[ $cublas_exit -eq 0 ]]; then
+        printf '%s\n' 'cublas_probe=pass'
+        CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+        tiny_exit=$?
+        if [[ $tiny_exit -eq 0 ]]; then
+            printf '%s\n' 'tiny_probe=pass'
+        fi
+        application_exit=$tiny_exit
+    else
+        application_exit=$cublas_exit
+    fi
+else
+    CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
+    application_exit=$?
+fi
 set -e
 
 end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$binding")
@@ -47,5 +78,5 @@ printf '%s\n' "$end_ack"
 }
 [[ $application_exit -eq 0 ]] || finish "$application_exit"
 
-printf '%s\n' 'tiny_probe=pass'
+printf '%s_probe=pass\n' "$probe_name"
 finish 0

@@ -17,6 +17,18 @@
       {
         "source": "cxlmemsim/guest/libtiny_cuda.so",
         "install_path": "lib/libtiny_cuda.so"
+      },
+      {
+        "source": "cxlmemsim/guest/libcublas_create_probe.so",
+        "install_path": "lib/libcublas_create_probe.so"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-base.so.0",
+        "install_path": "opt/llama/bin/libggml-base.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cuda.so.0",
+        "install_path": "opt/llama/bin/libggml-cuda.so.0"
       }
     ]
   },
@@ -32,6 +44,19 @@
         "source_commit": "f8856bc7d19173dad2cacaf2ea8120c59a1cc5e3",
         "manifest_sha256": "c9cab463a183f9576bf0336c90fc9d2e1648f7be14fa382faeb2b61d4b6f176d",
         "archive_sha256": "6e87ad4238d7bf6ad343e5120823f05235309ccec8ffca937b9a255050f1ab53"
+      }
+    },
+    "llama-cpp": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
+      "control_commit": "97a965b66c349ac6545dc807a4eb5dbeca207a92",
+      "manifest_path": "manifests/artifacts/llama-cpp.json",
+      "artifact": {
+        "archive_sha256": "1efc8d13c584f35920da1ec13cb7a04ce163d20f775b8059e6fc547fac328a45",
+        "digest": "sha256:dea95df648a8e2112635d49d73234a3ef4c6d714153c265ef6291c74c91b5d0e",
+        "manifest_sha256": "ed620c1503ec3f48802169a714fefd4ac30c7989750a7c66469d035cff012178",
+        "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
+        "source_commit": "c8728ddbe1f2af6e028028ccbe2c68cfb458d82d"
       }
     },
     "linux-cxl-type2": {

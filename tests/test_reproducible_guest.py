@@ -29,7 +29,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             set(profile["inputs"]), {"concordia", "cxlmemsim", "linux-cxl-type2", "llama-cpp"}
         )
 
-    def test_tiny_profile_has_its_own_component_and_only_tiny_inputs(self):
+    def test_tiny_profile_has_its_own_component_and_bounded_cuda_inputs(self):
         profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
         contract = json.loads((ROOT / "manifests/type2-tiny-guest-artifact-contract.json").read_text())
         self.assertEqual(profile["component"], "type2-tiny-guest")
@@ -39,7 +39,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-tiny-guest",
         )
         self.assertEqual(profile["workload"]["name"], "tiny-1234")
-        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2"})
+        self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2", "llama-cpp"})
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
         self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
         self.assertEqual(
@@ -47,6 +47,14 @@ class ReproducibleGuestContract(unittest.TestCase):
             "bin/cuda-runtime-dlopen-kernel-probe",
         )
         self.assertEqual(files["cxlmemsim/guest/libtiny_cuda.so"], "lib/libtiny_cuda.so")
+        self.assertEqual(
+            files["cxlmemsim/guest/libcublas_create_probe.so"],
+            "lib/libcublas_create_probe.so",
+        )
+        self.assertEqual(files["llama-cpp/bin/libggml-base.so.0"], "opt/llama/bin/libggml-base.so.0")
+        self.assertEqual(files["llama-cpp/bin/libggml-cuda.so.0"], "opt/llama/bin/libggml-cuda.so.0")
+        self.assertNotIn("cxl-models", profile["inputs"])
+        self.assertFalse(any("llama-completion" in source or ".gguf" in source for source in files))
 
     def test_publisher_rejects_build_manifest_from_another_guest_component(self):
         profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
@@ -107,6 +115,20 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertNotIn("cxlmemsim/guest/libtiny_cuda.so", kimi_sources)
         self.assertNotIn("llama-cpp/bin/llama-completion", tiny_sources)
         self.assertNotIn("concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh", tiny_sources)
+
+    def test_tiny_cublas_mode_runs_initialization_before_tiny_compute(self):
+        workload = (ROOT / "workloads/tiny-1234").read_text()
+        self.assertIn("cxl_cublas_registration_expected=", workload)
+        self.assertIn("probe_name=cuda_init_suite", workload)
+        cublas = workload.index("/lib/libcublas_create_probe.so")
+        cublas_pass = workload.index("'cublas_probe=pass'")
+        tiny = workload.index("/lib/libtiny_cuda.so", cublas)
+        tiny_pass = workload.index("'tiny_probe=pass'")
+        case_end = workload.index("cxl-gpu-case end")
+        self.assertLess(cublas, cublas_pass)
+        self.assertLess(cublas_pass, tiny)
+        self.assertLess(tiny, tiny_pass)
+        self.assertLess(tiny_pass, case_end)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

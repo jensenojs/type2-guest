@@ -150,13 +150,14 @@ from pathlib import Path
 facts_path, name, commit, source_path, install_path, destination = sys.argv[1:]
 root = Path(destination)
 files = []
-for path in sorted(([root] if root.is_file() else root.rglob("*")), key=lambda p: p.relative_to(root.parent).as_posix()):
+file_root = root.parent if root.is_file() else root
+for path in sorted(([root] if root.is_file() else root.rglob("*")), key=lambda p: p.relative_to(file_root).as_posix()):
     if path.is_dir():
         continue
     if not path.is_file() or path.is_symlink():
         raise SystemExit(f"declared source extraction contains unsupported node: {path}")
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    files.append({"path": path.relative_to(root.parent).as_posix(), "size": path.stat().st_size, "sha256": digest})
+    files.append({"path": path.relative_to(file_root).as_posix(), "size": path.stat().st_size, "sha256": digest})
 facts = json.load(open(facts_path))
 facts.append({"input": name, "source_commit": commit, "source_path": source_path, "install_path": install_path, "files": files})
 Path(facts_path).write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")

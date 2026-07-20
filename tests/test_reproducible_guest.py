@@ -167,10 +167,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('"source_files": []', materialize)
         self.assertNotIn('placeholder', materialize)
         self.assertIn("ggml_flash_attn_ext_trigger", build)
+        self.assertIn("materialization profile SHA256 does not match build profile", build)
+        self.assertIn("materialized source SHA256 differs", build)
         self.assertIn("-l:libggml-cuda.so.0", build)
         self.assertIn("-l:libggml-base.so.0", build)
         self.assertIn("-l:libggml.so.0", build)
         self.assertIn("-Wl,-rpath,/opt/llama/bin", build)
+        verify = (ROOT / "scripts/verify_guest.sh").read_text()
+        self.assertIn("declared GGML flash-attention trigger is missing from initramfs", verify)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

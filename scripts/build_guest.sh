@@ -77,6 +77,43 @@ ln -s ../proc/mounts "$TREE/etc/mtab"
 cc -O2 -Wall -Wextra "$POWEROFF_SOURCE" -o "$OUTPUT/guest-poweroff"
 install -m 0755 "$OUTPUT/guest-poweroff" "$TREE/sbin/poweroff"
 
+python3 - "$PROFILE" "$MATERIALIZATION" "$INPUTS" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+profile_path, materialization_path, inputs = map(Path, sys.argv[1:])
+profile = json.load(open(profile_path))
+materialization = json.load(open(materialization_path))
+canonical = (json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n").encode()
+if materialization.get("guest_profile_sha256") != hashlib.sha256(canonical).hexdigest():
+    raise SystemExit("materialization profile SHA256 does not match build profile")
+
+expected = {
+    (item["input"], item["path"], item["install_path"]): profile["inputs"][item["input"]]["artifact"]["source_commit"]
+    for item in profile.get("source_files", [])
+}
+actual = materialization.get("source_files", [])
+seen = set()
+for item in actual:
+    key = (item.get("input"), item.get("source_path"), item.get("install_path"))
+    if key not in expected or item.get("source_commit") != expected[key] or key in seen:
+        raise SystemExit("materialization source_files do not match the build profile")
+    seen.add(key)
+    files = item.get("files")
+    if not isinstance(files, list) or not files:
+        raise SystemExit("materialized source_files entry has no file facts")
+    extracted = inputs / item["install_path"]
+    file_root = extracted.parent if extracted.is_file() else extracted
+    for fact in files:
+        path = file_root / fact["path"]
+        if not path.is_file() or path.is_symlink() or path.stat().st_size != fact["size"]:
+            raise SystemExit(f"materialized source file differs: {path}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != fact["sha256"]:
+            raise SystemExit(f"materialized source SHA256 differs: {path}")
+if seen != set(expected):
+    raise SystemExit("materialization is missing a profile-declared source_files entry")
+PY
+
 mapfile -t ggml_trigger < <(python3 - "$PROFILE" <<'PY'
 import json, pathlib, sys
 

@@ -20,6 +20,7 @@ agent_hint=problem=Build one declared Type-2 guest file graph without reading a 
 agent_hint=role=Consumes one explicit profile and its already-materialized component directories; emits bzImage, initrd.cpio.gz, and guest-build-manifest.json.
 agent_hint=profile=The profile selects exactly one workload. kimi-same-vm-paired and tiny-1234 must use distinct profile files and distinct OCI component identities.
 agent_hint=identity=The output manifest binds canonical profile SHA256, exact materialization input identities, initramfs file graph, kernel, shim, workload, and source commit.
+agent_hint=loader=When the declared userland contains glibc and /lib64/ld-linux-x86-64.so.2, the guest graph also carries the glibc audit namespace alias at /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.
 agent_hint=proves=Deterministic guest assembly only. It does not prove guest boot, CUDA, Type-2 compute, Kimi correctness, or TPS.
 agent_hint=next=Run verify_guest.sh with the same --profile, then publish_guest.sh with the matching profile and artifact contract.
 EOF
@@ -251,6 +252,22 @@ for source in workload_sources:
 # closure still retains the toolchain absolute paths.
 install_dependencies(shim)
 install_dependencies(poweroff)
+
+# glibc's LD_AUDIT namespace resolves the interpreter through its standard
+# multiarch directory.  The ldd closure above installs the actual loader at
+# /lib64; preserve the corresponding in-guest alias whenever this glibc shape
+# is present so an audit module can load before any CUDA workload starts.
+glibc = tree / "lib/x86_64-linux-gnu/libc.so.6"
+loader = tree / "lib64/ld-linux-x86-64.so.2"
+loader_alias = tree / "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+if glibc.is_file() and loader.is_file():
+    expected_target = "../../lib64/ld-linux-x86-64.so.2"
+    if loader_alias.exists() or loader_alias.is_symlink():
+        if not loader_alias.is_symlink() or os.readlink(loader_alias) != expected_target:
+            raise SystemExit(f"guest dynamic-loader alias has unexpected shape: {loader_alias}")
+    else:
+        loader_alias.parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(expected_target, loader_alias)
 PY
 
 find "$TREE" -exec touch -h -d @0 {} +

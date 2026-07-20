@@ -17,6 +17,7 @@ hint() {
 agent_hint=problem=An OCI guest may contain correct outer files but the wrong workload, shim, profile, or initramfs graph.
 agent_hint=role=Recomputes one explicit profile's output and initramfs facts against a guest-build-manifest produced by build_guest.sh.
 agent_hint=profile=Use the same explicit profile passed to build_guest.sh or pull_guest.sh. A Kimi profile cannot verify a tiny guest and vice versa.
+agent_hint=loader=When the guest contains glibc and /lib64/ld-linux-x86-64.so.2, verification requires the audit-namespace alias /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 to resolve to that exact loader.
 agent_hint=proves=The restored guest file graph, tracked init, workload path, CUDA shim link set, and declared output hashes match the supplied build manifest.
 agent_hint=does_not_prove=It does not boot the guest or execute CUDA/Type-2/Kimi.
 agent_hint=next=Use pull_guest.sh for an OCI fresh pull, then the cxl-lab run manifest for runtime validation.
@@ -110,6 +111,15 @@ if not (tree/"lib/libcuda.so.1").is_file():
 cuda_libraries=[path.relative_to(tree).as_posix() for path in tree.rglob("libcuda.so*")]
 if sorted(cuda_libraries) != ["lib/libcuda.so", "lib/libcuda.so.1"]:
     raise SystemExit(f"unexpected CUDA driver libraries in guest: {sorted(cuda_libraries)}")
+
+glibc = tree / "lib/x86_64-linux-gnu/libc.so.6"
+loader = tree / "lib64/ld-linux-x86-64.so.2"
+loader_alias = tree / "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"
+if glibc.is_file() and loader.is_file():
+    if not loader_alias.is_symlink():
+        raise SystemExit("guest dynamic-loader alias is missing for the glibc audit namespace")
+    if loader_alias.resolve(strict=True) != loader.resolve(strict=True):
+        raise SystemExit("guest dynamic-loader alias does not resolve to /lib64/ld-linux-x86-64.so.2")
 PY
 
 printf 'guest_verify=pass\n'

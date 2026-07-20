@@ -11,6 +11,10 @@
         "install_path": "bin/cxl-gpu-case"
       },
       {
+        "source": "cxlmemsim/guest/libcxl-loader-audit.so",
+        "install_path": "lib/libcxl-loader-audit.so"
+      },
+      {
         "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
         "install_path": "bin/cuda-runtime-dlopen-kernel-probe"
       },

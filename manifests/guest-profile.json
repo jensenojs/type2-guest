@@ -11,6 +11,10 @@
         "install_path": "bin/cxl-gpu-case"
       },
       {
+        "source": "cxlmemsim/guest/libcxl-loader-audit.so",
+        "install_path": "lib/libcxl-loader-audit.so"
+      },
+      {
         "source": "concordia/bench/kimi_k26_tps/parse_kimi_tps.py",
         "install_path": "opt/concordia/bench/kimi_k26_tps/parse_kimi_tps.py"
       },

@@ -7,6 +7,7 @@ readonly CONTRACT=${RUN_MOUNT}/run-contract.json
 readonly CONTRACT_FIELDS=/tmp/kimi-paired-contract-fields
 readonly BENCHMARK=/opt/concordia/bench/kimi_k26_tps/run_kimi_k26_tps.sh
 readonly RUNNER=/opt/llama/bin/llama-completion
+readonly LOADER_AUDIT=/lib/libcxl-loader-audit.so
 
 die() {
     printf 'paired guest error: %s\n' "$*" >&2
@@ -14,7 +15,7 @@ die() {
 }
 
 for path in /dev/cxl/cache0 /dev/cxl/mem0 /bin/cxl-gpu-case \
-    "$BENCHMARK" "$RUNNER"; do
+    "$BENCHMARK" "$RUNNER" "$LOADER_AUDIT"; do
     [[ -e $path ]] || die "missing required path: $path"
 done
 
@@ -71,8 +72,10 @@ emit_failed_case_logs() {
 run_case() {
     local case_name=$1
     local case_dir=$RUN_MOUNT/cases/$case_name
-    local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
+    local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count audit_dir audit_status
     mkdir -p "$case_dir/logs"
+    audit_dir=$case_dir/logs/loader-audit
+    mkdir -p "$audit_dir"
     cp "$RUN_MOUNT/guest-boot-id.txt" "$case_dir/guest-boot-id.txt"
 
     core_pattern=$case_dir/logs/kimi-core-$case_name.%e.%p.%t
@@ -93,6 +96,7 @@ run_case() {
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_dir" CXL_CUDA_API_PROVENANCE=1 \
         CXL_CUDA_DEBUG=1 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \
@@ -109,6 +113,12 @@ run_case() {
         2>"$case_dir/logs/benchmark-driver.stderr"
     application_exit=$?
     set -e
+    if find "$audit_dir" -type f -name '*.jsonl' -print -quit | grep -q .; then
+        audit_status=pass
+    else
+        audit_status=missing
+    fi
+    printf 'loader_audit=%s directory=%s\n' "$audit_status" "$audit_dir" >"$case_dir/logs/loader-audit-status.txt"
     if [[ $application_exit -ne 0 ]]; then
         if ! dmesg >"$case_dir/logs/guest-kernel-after-failure.log"; then
             printf 'guest_kernel_log=unavailable\n' >"$case_dir/logs/guest-kernel-after-failure.log"
@@ -134,6 +144,7 @@ run_case() {
     [[ $end_rc -eq 0 ]] || die "$case_name end acknowledgement failed with exit $end_rc"
     [[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${BINDING}$ ]] ||
         die "malformed end acknowledgement for $case_name"
+    [[ $audit_status == pass ]] || die "$case_name loader audit did not produce a process log"
     [[ $application_exit -eq 0 ]] || die "$case_name benchmark exited $application_exit"
 }
 

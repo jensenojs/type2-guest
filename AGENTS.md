@@ -68,7 +68,7 @@ opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`d
 
 脚本不下载输入、不选择默认路径、不替换未声明文件、不上传制品。`scripts/verify_guest.sh`重新校验输出hash、initrd完整文件图、`/init`、单一workload与guest shim。一个guest artifact只含一个workload；tiny、paired Kimi等后续workload复用builder但产生新的digest。
 
-`manifests/tiny-1234-profile.json`组装同一个tracked workload的两种显式运行形状。普通kernel cmdline只提供`cxl_tiny_binding`时，workload执行原有tiny `1234`计算。cmdline再提供`cxl_cublas_registration_expected=<N>`时，同一case epoch先加载正式llama artifact中的`libggml-cuda.so.0`、`libcublas.so.12`和`libcublasLt.so.12`，要求`cublasCreate_v2`之前的library registration窗口精确覆盖`1..N`并成功destroy handle。随后它执行以同一exact GGML库构建的公开`ggml_flash_attn_ext`图，检查backend support、compute、synchronize和全零输入对应的数值输出，最后执行原tiny allocation、attribute、occupancy、copy、kernel launch、sync与数值检查。第二段可能产生新的registration，因此计数只属于`CUBLAS_CREATE_PROBE_BEGIN/PASS`之间的第一段窗口。
+`manifests/tiny-1234-profile.json`组装同一个tracked workload的两种显式运行形状。普通kernel cmdline只提供`cxl_tiny_binding`时，workload执行原有tiny `1234`计算。cmdline再提供`cxl_cublas_registration_expected=<N>`时，同一case epoch先加载正式llama artifact中的`libggml-cuda.so.0`、`libcublas.so.12`和`libcublasLt.so.12`，要求`cublasCreate_v2`之前的library registration窗口精确覆盖`1..N`并成功destroy handle。随后它执行以同一exact GGML库构建的公开`ggml_flash_attn_ext`图，检查backend support、compute、synchronize和全零输入对应的数值输出，最后执行原tiny allocation、attribute、occupancy、copy、kernel launch、sync与数值检查。第二段可能产生新的registration，因此计数只属于`CUBLAS_CREATE_PROBE_BEGIN/PASS`之间的第一段窗口。profile还安装`libcxl-loader-audit.so`；workload把每个阶段的loader JSONL写到可写paired-run root，并为shim启用caller provenance。控制仓用该原始集合把实际DSO和CUDA caller回绑到guest manifest中的文件身份。
 
 这个组合形状用于在完整Kimi之前重放共享CUDA初始化和基础计算边界。它不读取Kimi模型，也不证明模型解析、真实Kimi tensor placement、Kimi kernel集合、paired隔离或输出一致。输入计数必须来自exact ELF collector；workload不自行猜测或计算该值。对应run spec、verifier、result发布和正式任务入口由cxl-lab拥有。
 

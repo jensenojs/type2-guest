@@ -102,6 +102,9 @@ if (tree/workload["install_path"]).read_bytes()!=(root/workload["source"]).read_
 for item in workload.get("files", []):
     if not (tree/item["install_path"]).is_file():
         raise SystemExit(f"declared workload file is missing from initramfs: {item['install_path']}")
+trigger=workload.get("ggml_flash_attn_ext_trigger")
+if trigger is not None and not (tree/trigger["install_path"]).is_file():
+    raise SystemExit("declared GGML flash-attention trigger is missing from initramfs")
 if not (tree/"lib/libcuda.so.1").is_file():
     raise SystemExit("guest shim is missing from initramfs")
 cuda_libraries=[path.relative_to(tree).as_posix() for path in tree.rglob("libcuda.so*")]

@@ -117,6 +117,55 @@ cxl-lab current run manifest
 
 这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile打包模型无关的CUDA/cuBLAS probe，并从profile冻结的CXLMemSim source commit和llama source commit提取GGML trigger源码与公开头文件，在组装时链接该profile的exact GGML DSO。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
 
+## C_init、C_ggml 与 C_tiny 怎样缩小下一轮 Kimi 的未知量
+
+早期tiny guest已经能加载`libcublas_create_probe.so`和`libtiny_cuda.so`，因此可以覆盖cuBLAS初始化与基础BAR2计算。它没有任何程序把正式`libggml-cuda.so.0`的公开图送入guest CUDA runtime。profile中虽然已经安装`libggml-base.so.0`和`libggml-cuda.so.0`，但没有GGML trigger源码、`ggml/include`、`libggml.so.0`或编译产物；原builder只复制profile列出的文件和已有ELF的`ldd`闭包。
+
+`tiny-1234-profile.json`现在将这组构造输入作为同一个guest文件图的一部分：
+
+```text
+CXLMemSim artifact.source_commit
+  -> qemu_integration/guest_libcuda/ggml_flash_attn_ext_trigger.cpp
+
+llama-cpp artifact.source_commit
+  -> ggml/include
+
+same profile llama-cpp component
+  -> libggml-cuda.so.0
+  -> libggml-base.so.0
+  -> libggml.so.0
+
+build_guest.sh
+  -> compile with exact headers and libraries
+  -> RPATH=/opt/llama/bin
+  -> ldd dependency closure
+  -> /bin/ggml-flash-attn-ext-trigger in initrd
+```
+
+`materialize_inputs.sh`以每个input的`artifact.source_commit`执行`git archive`，把每个抽取文件的路径、大小和SHA256写进`materialization.json`。`build_guest.sh`重新核对profile hash、source commit、路径、大小和SHA256后才编译；`verify_guest.sh`要求声明的trigger实际存在于解包后的initrd。这样guest运行时不会依赖某个未声明的主机checkout或头文件目录。
+
+运行任务在同一case epoch中保持以下顺序：
+
+```text
+C_init
+  3346个exact library registration
+  -> cublasCreate_v2
+  -> cublasDestroy_v2
+
+C_ggml
+  exact public ggml_flash_attn_ext graph
+  -> CUDA backend support
+  -> tensor allocation and graph compute
+  -> synchronize
+  -> zero-input numerical oracle
+
+C_tiny
+  allocation, copy, attribute, occupancy, lookup, launch and synchronize
+  -> result=1234
+```
+
+这条组合guest把共享CUDA初始化、真实GGML backend图与最小BAR2计算放在一份可恢复制品中。它为下一次Kimi排除这些已知共享边界；Kimi的六分片模型解析、真实tensor shape、完整kernel集合、paired case隔离和输出比较继续由正式same-VM run回答。运行合同、日志验收和immutable result由[`cxl-lab`](https://cnb.cool/gevico.online/jensen/cxl-lab)拥有。
+
 ## QEMU启动后的运行链
 
 构建完成后，`type2-guest`仓本身退出链路。QEMU启动的是它生成的kernel与initramfs；后续CUDA调用发生在guest进程、PCI BAR、QEMU设备模型和host GPU之间。

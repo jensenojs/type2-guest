@@ -37,6 +37,14 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 `build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`。固定toolchain没有稳定的`poweroff`路径，本仓的tracked `guest_poweroff.c`直接调用Linux power-off reboot command并安装为`/sbin/poweroff`；其编译结果和动态依赖进入initramfs文件图。全部文件mtime归零后，`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
 
+### GGML public graph 的构建合同
+
+`tiny-1234`中的`C_ggml`需要一个实际调用公开GGML API的guest executable。这个需求不能由单独安装GGML DSO满足：编译时还需要与DSO匹配的公开头文件，运行时还需要将生成的ELF与动态依赖放入initrd。profile通过`source_files`声明两项由组件source commit拥有的构造输入：CXLMemSim的`ggml_flash_attn_ext_trigger.cpp`和llama-cpp的`ggml/include`。它还在`workload.files`中声明同一profile llama component的`libggml-cuda.so.0`、`libggml-base.so.0`和`libggml.so.0`。
+
+materializer为每个source tree保存source commit、相对路径、安装路径、逐文件大小与SHA256。builder要求这些事实与profile的canonical SHA256一一对应，使用抽取出的headers和libraries编译trigger，固定RPATH为`/opt/llama/bin`，再以该library目录作为`ldd`解析上下文收集闭包。verify阶段解开initrd并要求`bin/ggml-flash-attn-ext-trigger`存在。由此得到的build manifest能沿着`executable -> source/header/library -> source commit/component artifact`反向恢复每个输入字节。
+
+该合同只描述guest文件图怎样产生。真实L40上是否完成CUDA backend init、graph compute、synchronize和数值oracle，由cxl-lab的Type-2 tiny run verifier根据连续guest/QEMU日志签署。
+
 build manifest保存profile component、profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。`build_guest.sh`与`verify_guest.sh`都要求这个 component 等于显式profile的 component；publisher也重复检查该等式后才写 OCI manifest。OCI repository以当前Git仓为根：正式Kimi guest使用`docker.cnb.cool/gevico.online/jensen/type2-guest`，独立tiny guest使用它的`/type2-tiny-guest`子路径。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
 
 ## 发布与失败语义

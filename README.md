@@ -2,23 +2,131 @@
 
 本仓把已声明的kernel、guest CUDA shim、rootfs用户态与一个workload组装成可恢复的Type-2 guest制品。它提供`bzImage`、`initrd.cpio.gz`和逐文件manifest，供`cxl-lab`的QEMU run使用。
 
-## 全链路位置
+## 本仓库在系统中的位置
+
+`type2-guest`负责生成guest操作系统制品。它从已经发布的组件中选择文件，把kernel、driver、CUDA shim、动态库和一个workload放进同一个initramfs，输出QEMU可以直接启动的`bzImage`与`initrd.cpio.gz`。
+
+它不实现QEMU设备模型、CXLMemSim backing store或Concordia/HetGPU。它也不决定一轮正式任务消费哪些digest；这些选择由[`cxl-lab`](https://cnb.cool/gevico.online/jensen/cxl-lab)的run manifest固定。
+
+## 构建与发布控制链
+
+这条链回答“哪些源码被编译，哪些文件进入guest，最终运行任务消费哪个digest”。
 
 ```text
-linux-cxl-type2 kernel + CXLMemSim guest shim + rootfs inputs
-                         |
-                         v
-                 type2-guest builder
-                         |
-                         v
-             bzImage + initrd + manifest
-                         |
-                         v
-        QEMU cxl-type2 -> Concordia / NVIDIA L40
-                         ^
-             cxl-models provides a task-scoped readonly virtiofs model view
+cxl-lab
+  │
+  │ 选择exact source commit
+  │ 读取component candidate
+  │ 执行stage → fresh-pull → promote
+  │ 更新source lock、artifact manifest与run manifest
+  │
+  ├─────────────────────────────────────────────┐
+  │                                             │
+  v                                             v
+CXLMemSim仓                                   其他组件仓
+  │                                             ├── qemu-cxl-type2
+  │ 编译                                        ├── Concordia
+  ├── cxlmemsim_server                          ├── linux-cxl-type2
+  ├── guest libcuda.so.1 shim                   └── llama-cpp
+  ├── cxl-gpu-case
+  ├── CUDA tiny/probe DSO
+  └── 调试与静态分析工具
+  │
+  │ 发布为cxlmemsim OCI component
+  v
+type2-guest仓
+  │
+  │ 从已晋升的组件制品中取文件
+  │
+  ├── linux-cxl-type2
+  │     └── bzImage
+  │
+  ├── CXLMemSim component
+  │     ├── guest libcuda.so.1
+  │     ├── cxl-gpu-case
+  │     └── 当前profile声明的tiny或cuBLAS probe
+  │
+  ├── llama-cpp component
+  │     ├── llama-completion，Kimi profile使用
+  │     ├── libggml-cuda.so.0
+  │     └── libggml-base.so.0
+  │
+  └── 对应profile声明的CUDA userland依赖闭包
+        ├── libcudart
+        ├── libcublas
+        └── libcublasLt
+  │
+  │ scripts/build_guest.sh组装并由scripts/verify_guest.sh复核
+  v
+type2-guest OCI
+  ├── bzImage
+  └── initrd.cpio.gz
+  │
+  v
+cxl-lab current run manifest
+  └── 固定QEMU、CXLMemSim、Concordia与guest digest
+      同时固定VM参数、oracle和result repository
 ```
 
-Kimi模型由`cxl-models`恢复为task级普通文件视图，再以只读virtiofs提供给paired guest。9P服务于paired result与历史的独立共享probe；它不定义正式Kimi模型供给路径。
+这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile只打包模型无关的CUDA/cuBLAS probe。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
 
-`manifests/guest-profile.json`定义可重建guest的输入，`scripts/AGENTS.md`说明组装、验证和恢复入口，`docs/evidence/`记录真实build与run。历史fixed-1.5B opaque seed保留为迁移oracle；它与可重建guest使用不同输入合同。
+## QEMU启动后的运行链
+
+构建完成后，`type2-guest`仓本身退出链路。QEMU启动的是它生成的kernel与initramfs；后续CUDA调用发生在guest进程、PCI BAR、QEMU设备模型和host GPU之间。
+
+```text
+guest workload
+  ├── Kimi：llama-completion → GGML CUDA backend
+  └── tiny：cuBLAS/CUDA probe
+          │
+          v
+guest CUDA userland
+  libcudart / libcublas / libcublasLt
+          │ CUDA Driver API
+          v
+guest libcuda.so.1 shim
+  │ 发现vendor/device匹配的PCI Type-2设备
+  │ 打开/sys/bus/pci/devices/<BDF>/resource2
+  │ mmap BAR2
+  │ 把API参数写入命令寄存器与data window
+  │ 写CXL_GPU_REG_CMD并等待完成状态
+  v
+QEMU cxl-type2 BAR2 handler
+  │ 解析CXL_GPU_CMD_*
+  │
+  ├── CUDA执行支路
+  │     cxl_hetgpu
+  │       → Concordia提供的libnvcuda.so
+  │       → NVIDIA Driver
+  │       → L40
+  │
+  └── CXL内存与一致性支路
+        device_mem / BAR4 shadow与coherency状态
+          → CXLMemSim TCP或共享内存transport
+          → backing store、延迟与CXL操作统计
+```
+
+CXLMemSim与Concordia/HetGPU由同一个QEMU `cxl-type2`设备模型连接，承担不同状态。CUDA module、allocation、copy、kernel launch与synchronize主要进入HetGPU和真实NVIDIA Driver；CXL memory access、cache flush、coherency和backing-store请求进入CXLMemSim。部分copy同时更新QEMU的shadow device memory并触发coherency记录，所以两条支路会在内存状态上相交。它们不能画成“先经过CXLMemSim，再进入Concordia”的单向串联。
+
+## driver、设备节点与BAR2
+
+`linux-cxl-type2`提供guest kernel与Type-2 driver源码，负责guest中的PCI/CXL设备发现和内核侧映射边界。导师描述的目标guest节点包括`/dev/cxl/cache0`、`/dev/cxl/mem0`与`/dev/cxl_gpu0`。
+
+当前正式guest CUDA transport的源码位于CXLMemSim component内。它扫描`/sys/bus/pci/devices`，按PCI vendor/device ID找到Type-2设备，然后直接打开该设备的`resource2`并mmap BAR2；它没有打开`/dev/cxl_gpu0`。因此当前实际计算链是：
+
+```text
+guest libcuda shim
+  → PCI sysfs resource2
+  → BAR2 MMIO
+  → QEMU cxl-type2 command handler
+```
+
+设备节点仍然是discovery与driver合同的一部分。若后续把CUDA命令入口收敛到`/dev/cxl_gpu0`，README、shim transport、driver接口、guest profile和cxl-lab oracle必须在同一次结构变更中更新；在源码发生该变化前，不能把`/dev/cxl_gpu0`写成当前CUDA请求的必经层。
+
+## 模型供给与证据边界
+
+Kimi模型由`cxl-models`恢复为task级普通文件视图，再以只读virtiofs提供给paired guest。模型不进入guest OCI。9P服务于paired result与历史的独立共享probe；它不定义正式Kimi模型供给路径。
+
+[`scripts/AGENTS.md`](scripts/AGENTS.md)说明组装、验证、发布和恢复入口，`docs/evidence/`记录真实build与run。source probe只证明源码checkout，guest build只证明文件图，fresh-pull只证明OCI可以按digest恢复。QEMU启动、Type-2 discovery、tiny数值结果、Kimi paired correctness与TPS由`cxl-lab`中的独立run和result证明。
+
+历史fixed-1.5B opaque seed保留为迁移oracle；它与可重建guest使用不同输入合同。

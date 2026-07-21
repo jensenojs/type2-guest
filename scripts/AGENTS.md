@@ -12,6 +12,9 @@ build_guest.sh
   消费已materialize的formal kernel、guest shim、固定userland和单一tracked workload
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
+build_publish_guest.sh
+  对一个显式profile执行materialize、两次确定性build、逐文件比较与OCI publish
+
 verify_guest.sh
   重算输出hash，解包并核对完整initramfs文件图、/init、workload和guest shim
 

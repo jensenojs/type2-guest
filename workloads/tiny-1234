@@ -15,14 +15,11 @@ readonly LOADER_AUDIT=/lib/libcxl-loader-audit.so
 
 binding=
 cublas_registration_expected=
-cuda_driver_version_override=
 for parameter in $(cat /proc/cmdline); do
     case "$parameter" in
         cxl_tiny_binding=*) binding=${parameter#cxl_tiny_binding=} ;;
         cxl_cublas_registration_expected=*)
             cublas_registration_expected=${parameter#cxl_cublas_registration_expected=} ;;
-        cxl_cuda_driver_version_override=*)
-            cuda_driver_version_override=${parameter#cxl_cuda_driver_version_override=} ;;
     esac
 done
 [[ $binding =~ ^[1-9][0-9]*$ ]] || {
@@ -35,13 +32,6 @@ if [[ -n $cublas_registration_expected ]]; then
         printf '%s\n' 'cublas_probe=fail reason=invalid-registration-count' >&2
         finish 1
     }
-    if [[ -n $cuda_driver_version_override ]]; then
-        [[ $cuda_driver_version_override =~ ^[1-9][0-9]*$ ]] || {
-            printf '%s\n' 'cublas_probe=fail reason=invalid-driver-version-override' >&2
-            finish 1
-        }
-        printf 'cublas_probe_driver_version_override=%s\n' "$cuda_driver_version_override"
-    fi
 fi
 
 printf '%s\n' '=== TYPE2_TINY_DEVICES_BEGIN ==='
@@ -77,9 +67,6 @@ if [[ $probe_name == cuda_init_suite ]]; then
         CUBLAS_CREATE_GGML_LIBRARY=/opt/llama/bin/libggml-cuda.so.0
         CUBLAS_CREATE_LIBRARY=/usr/local/cuda/lib64/libcublas.so.12
     )
-    if [[ -n $cuda_driver_version_override ]]; then
-        cublas_probe_env+=("CXL_CUDA_DRIVER_VERSION_OVERRIDE=$cuda_driver_version_override")
-    fi
     env "${cublas_probe_env[@]}" /bin/cuda-runtime-dlopen-kernel-probe /lib/libcublas_create_probe.so
     cublas_exit=$?
     if [[ $cublas_exit -eq 0 ]]; then

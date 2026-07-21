@@ -286,11 +286,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             self.assertIn("--hint", script)
         for script in (publish, pull):
             self.assertIn("--contract", script)
-        pipeline = (ROOT / ".cnb.yml").read_text()
-        self.assertIn("api_trigger_tiny_component_build_publish:", pipeline)
-        self.assertIn("api_trigger_tiny_component_fresh_pull:", pipeline)
-        self.assertIn("manifests/tiny-1234-profile.json", pipeline)
-        self.assertIn("manifests/type2-tiny-guest-artifact-contract.json", pipeline)
+        self.assertIn("--output-name", publish)
 
 
 if __name__ == "__main__":

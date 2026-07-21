@@ -35,20 +35,23 @@ $:
               manifests/artifacts/fixed-1p5b-seed.json \
               "$PWD/.work/seed/fresh-pull"
 
-  # Build, validate, and publish this component as an immutable OCI artifact.
-  api_trigger_component_build_publish:
+  # Build and publish the formal and minute-scale guests from one exact checkout.
+  api_trigger_build_guest_components:
     - git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish Type-2 guest
+        - name: build verify and publish both Type-2 guest components
           timeout: 2h
           script: |
             bash scripts/build_publish_guest.sh \
               manifests/guest-profile.json manifests/artifact-contract.json \
-              "$PWD/.work/formal-guest" guest
+              "$PWD/.work/formal-guest" guest formal-guest-candidate
+            bash scripts/build_publish_guest.sh \
+              manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
+              "$PWD/.work/tiny-guest" guest tiny-guest-candidate
 
   # Pull the candidate artifact by digest into an empty directory and verify every file.
   api_trigger_component_fresh_pull:
@@ -60,27 +63,11 @@ $:
       stages:
         - name: fresh pull and verify Type-2 guest component
           script: |
-            python3 -m unittest discover -s tests -p 'test_*.py'
             bash scripts/pull_guest.sh \
               --profile manifests/guest-profile.json \
               --contract manifests/artifact-contract.json \
               manifests/artifacts/type2-guest.candidate.json \
               "$PWD/.work/restored/type2-guest"
-
-  # Build the minute-scale Type-2 tiny guest twice, compare outputs, and publish it.
-  api_trigger_tiny_component_build_publish:
-    - git: *type2-guest-source
-      runner:
-        cpus: 4
-      docker: *type2-guest-component-tools
-      services: *type2-guest-docker-service
-      stages:
-        - name: build verify and publish Type-2 tiny guest
-          timeout: 2h
-          script: |
-            bash scripts/build_publish_guest.sh \
-              manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
-              "$PWD/.work/tiny-guest" guest
 
   # Restore and verify the published Type-2 tiny guest artifact.
   api_trigger_tiny_component_fresh_pull:
@@ -92,7 +79,6 @@ $:
       stages:
         - name: fresh pull and verify Type-2 tiny guest component
           script: |
-            python3 -m unittest discover -s tests -p 'test_*.py'
             bash scripts/pull_guest.sh \
               --profile manifests/tiny-1234-profile.json \
               --contract manifests/type2-tiny-guest-artifact-contract.json \

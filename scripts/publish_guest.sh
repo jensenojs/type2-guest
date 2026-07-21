@@ -4,13 +4,13 @@ set -euo pipefail
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
-    printf '%s\n' "usage: $0 --profile PROFILE_JSON --contract ARTIFACT_CONTRACT_JSON GUEST_BUILD_DIR" >&2
+    printf '%s\n' "usage: $0 --profile PROFILE_JSON --contract ARTIFACT_CONTRACT_JSON --output-name NAME GUEST_BUILD_DIR" >&2
 }
 
 hint() {
     cat <<'EOF'
 agent_hint=problem=A guest payload needs an immutable OCI identity tied to exactly the profile that produced its initrd.
-agent_hint=role=Packages the two verified guest output files, records the exact source/profile/contract/build manifest, and emits one component-candidate descriptor.
+agent_hint=role=Packages the two verified guest output files, records the exact source/profile/contract/build manifest, and emits one explicitly named component-candidate descriptor.
 agent_hint=identity=The profile component and artifact-contract component must match. Kimi and tiny guests therefore publish as distinct component identities even though they use the same assembler.
 agent_hint=proves=One deterministic OCI artifact can be fresh-pulled by pull_guest.sh. It does not prove a guest boot or runtime behavior.
 agent_hint=next=Use component_candidate.py stage with this profile/contract, then the matching fresh-pull event.
@@ -19,6 +19,7 @@ EOF
 
 profile=
 contract_path=
+output_name=
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --help|-h) usage; exit 0 ;;
@@ -29,11 +30,17 @@ while [[ $# -gt 0 ]]; do
         --contract)
             [[ $# -ge 2 ]] || { usage; exit 2; }
             contract_path=$2; shift 2 ;;
+        --output-name)
+            [[ $# -ge 2 ]] || { usage; exit 2; }
+            output_name=$2; shift 2 ;;
         -*) printf 'error: unknown argument: %s\n' "$1" >&2; exit 2 ;;
         *) break ;;
     esac
 done
-[[ -n $profile && -n $contract_path && $# -eq 1 ]] || { usage; exit 2; }
+[[ -n $profile && -n $contract_path && -n $output_name && $output_name =~ ^[a-z0-9][a-z0-9-]*$ && $# -eq 1 ]] || {
+    usage
+    exit 2
+}
 
 readonly BUILD=$(realpath "$1")
 readonly PROFILE=$(realpath "$profile")
@@ -120,11 +127,11 @@ PY
 
 printf 'component_publish=pass\nartifact_reference=%s@%s\narchive_sha256=%s\nmanifest_sha256=%s\n' \
     "$REPOSITORY" "$DIGEST" "$ARCHIVE_SHA" "$MANIFEST_SHA"
-printf '%s\n' '=== CNB_OUTPUT_BEGIN component-candidate ==='
-python3 - "$WORK/candidate.json" <<'PY'
+printf '=== CNB_OUTPUT_BEGIN %s ===\n' "$output_name"
+python3 - "$WORK/candidate.json" "$output_name" <<'PY'
 import json,sys
 candidate=json.load(open(sys.argv[1]))
-json.dump({"schema_version":1,"name":"component-candidate","kind":"component-candidate","transport":"inline-json","payload":candidate},sys.stdout,indent=2,sort_keys=True)
+json.dump({"schema_version":1,"name":sys.argv[2],"kind":"component-candidate","transport":"inline-json","payload":candidate},sys.stdout,indent=2,sort_keys=True)
 print()
 PY
-printf '%s\n' '=== CNB_OUTPUT_END component-candidate ==='
+printf '=== CNB_OUTPUT_END %s ===\n' "$output_name"

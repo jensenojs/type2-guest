@@ -6,6 +6,7 @@ readonly ASKPASS=${ROOT}/scripts/cnb_git_askpass.sh
 readonly WORK=${ROOT}/.work/inputs
 container_runtime=docker
 profile=
+development_overrides=()
 
 die() {
     printf 'error: %s\n' "$*" >&2
@@ -22,7 +23,7 @@ hint() {
 agent_hint=problem=Guest construction must pull only the exact component artifacts declared by its selected guest profile.
 agent_hint=role=Clones each profile-declared control commit, checks its official manifest byte-for-byte against the profile, then invokes the producer puller with an explicit container runtime.
 agent_hint=profile=A Kimi profile and a tiny profile are independent input graphs. This command never selects one from the event name or a default workspace path.
-agent_hint=outputs=One restored directory per input plus materialization.json containing the selected profile SHA256 and every control/artifact identity.
+agent_hint=outputs=One restored directory per input plus materialization.json containing the selected profile SHA256 and every control/artifact identity. Development overrides replace only an existing materialized file and record both byte identities plus the clean source checkout commit.
 agent_hint=proves=The selected guest profile can recover its declared component files. It does not build, boot, or execute the guest.
 agent_hint=next=Pass the same --profile and the output directory to build_guest.sh.
 EOF
@@ -31,7 +32,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --help|-h)
-            printf '%s\n' "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] OUTPUT_DIR"
+            printf '%s\n' "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
             exit 0 ;;
         --hint) hint; exit 0 ;;
         --profile)
@@ -40,6 +41,9 @@ while [[ $# -gt 0 ]]; do
         --container-runtime)
             [[ $# -ge 2 ]] || usage "--container-runtime requires a value"
             container_runtime=$2; shift 2 ;;
+        --development-override)
+            [[ $# -ge 2 ]] || usage "--development-override requires INPUT:PATH=SOURCE"
+            development_overrides+=("$2"); shift 2 ;;
         --) shift; break ;;
         -*) usage "unknown argument: $1" ;;
         *) break ;;
@@ -50,7 +54,7 @@ case "$container_runtime" in
     *) usage "--container-runtime must be docker or podman" ;;
 esac
 [[ -n $profile ]] || usage "--profile is required"
-[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] OUTPUT_DIR"
+[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
 readonly OUTPUT=$(realpath -m "$1")
 readonly PROFILE=$(realpath "$profile")
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
@@ -199,5 +203,72 @@ materialization["source_files"] = json.load(open(source_facts_path))
 open(materialization_path, "w").write(json.dumps(materialization, indent=2, sort_keys=True) + "\n")
 PY
 rm -f "$source_facts"
+
+override_facts=$OUTPUT/development-overrides.json
+printf '%s\n' '[]' > "$override_facts"
+for override in "${development_overrides[@]}"; do
+    [[ $override == *=* ]] || usage "development override must use INPUT:PATH=SOURCE: $override"
+    destination_spec=${override%%=*}
+    source=${override#*=}
+    [[ $destination_spec == *:* && -n $source ]] || usage "development override must use INPUT:PATH=SOURCE: $override"
+    input=${destination_spec%%:*}
+    relative_path=${destination_spec#*:}
+    source=$(realpath "$source")
+    [[ -f $source && ! -L $source ]] || die "development override source must be a regular file: $source"
+
+    python3 - "$PROFILE" "$input" "$relative_path" <<'PY'
+import json, pathlib, sys
+
+profile_path, input_name, value = sys.argv[1:]
+profile = json.load(open(profile_path))
+path = pathlib.PurePosixPath(value)
+if input_name not in profile["inputs"]:
+    raise SystemExit(f"development override input is not declared by the profile: {input_name}")
+if path.is_absolute() or not path.parts or ".." in path.parts:
+    raise SystemExit("development override path must be relative and remain inside its input")
+PY
+
+    destination=$OUTPUT/$input/$relative_path
+    [[ -f $destination && ! -L $destination ]] || die "development override destination is not an existing materialized file: $input:$relative_path"
+    source_root=$(git -C "$(dirname -- "$source")" rev-parse --show-toplevel)
+    git -C "$source_root" diff --quiet
+    git -C "$source_root" diff --cached --quiet
+    source_commit=$(git -C "$source_root" rev-parse HEAD)
+    source_path=$(realpath --relative-to="$source_root" "$source")
+    source_repository=$(git -C "$source_root" remote get-url origin)
+
+    python3 - "$override_facts" "$input" "$relative_path" "$destination" "$source_repository" "$source_commit" "$source_path" "$source" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+
+facts_path, input_name, relative_path, destination, repository, commit, source_path, source = sys.argv[1:]
+destination_path, source_file = Path(destination), Path(source)
+def fact(path):
+    data = path.read_bytes()
+    return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+facts = json.load(open(facts_path))
+facts.append({
+    "input": input_name,
+    "path": relative_path,
+    "artifact_file": fact(destination_path),
+    "source_repository": repository,
+    "source_commit": commit,
+    "source_path": source_path,
+    "override_file": fact(source_file),
+})
+Path(facts_path).write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
+PY
+    cp --preserve=mode "$source" "$destination"
+done
+
+python3 - "$OUTPUT/materialization.json" "$override_facts" <<'PY'
+import json, sys
+
+materialization_path, facts_path = sys.argv[1:]
+materialization = json.load(open(materialization_path))
+materialization["development_overrides"] = json.load(open(facts_path))
+open(materialization_path, "w").write(json.dumps(materialization, indent=2, sort_keys=True) + "\n")
+PY
+rm -f "$override_facts"
 
 printf 'guest_inputs_materialized=pass\noutput_dir=%s\n' "$OUTPUT"

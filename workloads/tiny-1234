@@ -109,7 +109,9 @@ else
 fi
 set -e
 
-find "$AUDIT_DIR" -type f -name '*.jsonl' -print -quit | grep -q . || {
+shopt -s nullglob
+audit_files=("$AUDIT_DIR"/*.jsonl)
+(( ${#audit_files[@]} > 0 )) || {
     printf '%s\n' 'tiny_probe=fail reason=loader-audit-empty' >&2
     finish 1
 }

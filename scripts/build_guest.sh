@@ -223,7 +223,7 @@ def install(source: Path, destination: Path, dependencies: bool = True) -> None:
             install_dependency(dependency)
 
 for source in sources[:-1]:
-    install(source,source)
+    install(source,source,dependencies=False)
 
 workload=json.load(open(profile))["workload"]
 workload_sources=[]
@@ -260,6 +260,9 @@ def install_dependencies(binary: Path) -> None:
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
             install_dependency(dependency)
+
+for source in sources[:-1]:
+    install_dependencies(source)
 
 for source in workload_sources:
     install_dependencies(source)

@@ -83,15 +83,11 @@ python3 "$ROOT/scripts/guest_artifact.py" create-manifest \
     --source-commit "$SOURCE_COMMIT" --output "$WORK/manifest.json"
 
 printf 'bzImage\0initrd.cpio.gz\0' >"$WORK/archive-files.list"
-for run in 1 2; do
-    tar --format=posix --directory="$STAGE" --no-recursion \
-        --mtime=@0 --owner=0 --group=0 --numeric-owner \
-        --pax-option=delete=atime,delete=ctime --null \
-        --files-from="$WORK/archive-files.list" -cf "$WORK/guest-${run}.tar"
-    zstd -q -T1 -3 -f "$WORK/guest-${run}.tar" -o "$WORK/guest-${run}.tar.zst"
-done
-cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"
-mv "$WORK/guest-1.tar.zst" "$WORK/component.tar.zst"
+tar --format=posix --directory="$STAGE" --no-recursion \
+    --mtime=@0 --owner=0 --group=0 --numeric-owner \
+    --pax-option=delete=atime,delete=ctime --null \
+    --files-from="$WORK/archive-files.list" -cf "$WORK/guest.tar"
+zstd -q -T1 -3 -f "$WORK/guest.tar" -o "$WORK/component.tar.zst"
 
 readonly ORAS_BIN=${WORK}/oras
 oras_container=$(docker create "$ORAS_IMAGE")

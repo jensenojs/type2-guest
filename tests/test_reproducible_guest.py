@@ -269,11 +269,17 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('if "not found" in line:', build)
         self.assertIn('declared workload file is missing from initramfs', verify)
 
-    def test_large_guest_publish_keeps_determinism_without_max_compression(self):
+    def test_large_guest_publish_uses_canonical_metadata_without_duplicate_compression(self):
         publish = (ROOT / "scripts/publish_guest.sh").read_text()
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
-        self.assertIn('for run in 1 2', publish)
-        self.assertIn('cmp "$WORK/guest-1.tar.zst" "$WORK/guest-2.tar.zst"', publish)
+        self.assertNotIn('for run in 1 2', publish)
+        self.assertIn('--mtime=@0 --owner=0 --group=0 --numeric-owner', publish)
+        self.assertIn('--pax-option=delete=atime,delete=ctime', publish)
+
+    def test_daily_publish_builds_once_then_verifies_the_complete_guest(self):
+        build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
+        self.assertEqual(build_publish.count('bash scripts/build_guest.sh'), 1)
+        self.assertEqual(build_publish.count('bash scripts/verify_guest.sh'), 1)
 
     def test_guest_entrypoints_require_explicit_profile_and_contract(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()

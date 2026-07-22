@@ -35,7 +35,38 @@ $:
               manifests/artifacts/fixed-1p5b-seed.json \
               "$PWD/.work/seed/fresh-pull"
 
-  # Build and publish the formal and minute-scale guests from one exact checkout.
+  # Build and publish only the formal Kimi guest when its profile changed alone.
+  api_trigger_build_formal_guest:
+    - git: *type2-guest-source
+      runner:
+        cpus: 4
+      docker: *type2-guest-component-tools
+      services: *type2-guest-docker-service
+      stages:
+        - name: build verify and publish formal Type-2 guest
+          timeout: 2h
+          script: |
+            bash scripts/build_publish_guest.sh \
+              manifests/guest-profile.json manifests/artifact-contract.json \
+              "$PWD/.work/formal-guest" guest formal-guest-candidate
+
+  # Build and publish only the minute-scale guest when its profile changed alone.
+  api_trigger_build_tiny_guest:
+    - git: *type2-guest-source
+      runner:
+        cpus: 4
+      docker: *type2-guest-component-tools
+      services: *type2-guest-docker-service
+      stages:
+        - name: build verify and publish minute-scale Type-2 guest
+          timeout: 2h
+          script: |
+            bash scripts/build_publish_guest.sh \
+              manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
+              "$PWD/.work/tiny-guest" guest tiny-guest-candidate
+
+  # Build both guests from one exact checkout when both profiles changed or shared
+  # artifact identity repair requires one source commit for both outputs.
   api_trigger_build_guest_components:
     - git: *type2-guest-source
       runner:
@@ -43,12 +74,15 @@ $:
       docker: *type2-guest-component-tools
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish both Type-2 guest components
+        - name: build verify and publish formal Type-2 guest
           timeout: 2h
           script: |
             bash scripts/build_publish_guest.sh \
               manifests/guest-profile.json manifests/artifact-contract.json \
               "$PWD/.work/formal-guest" guest formal-guest-candidate
+        - name: build verify and publish minute-scale Type-2 guest
+          timeout: 2h
+          script: |
             bash scripts/build_publish_guest.sh \
               manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
               "$PWD/.work/tiny-guest" guest tiny-guest-candidate
@@ -78,6 +112,29 @@ $:
       services: *type2-guest-docker-service
       stages:
         - name: fresh pull and verify Type-2 tiny guest component
+          script: |
+            bash scripts/pull_guest.sh \
+              --profile manifests/tiny-1234-profile.json \
+              --contract manifests/type2-tiny-guest-artifact-contract.json \
+              manifests/artifacts/type2-tiny-guest.candidate.json \
+              "$PWD/.work/restored/type2-tiny-guest"
+
+  # Verify both candidates from the same candidate commit and runner lifecycle.
+  api_trigger_guest_components_fresh_pull:
+    - git: *type2-guest-source
+      runner:
+        cpus: 2
+      docker: *type2-guest-component-tools
+      services: *type2-guest-docker-service
+      stages:
+        - name: fresh pull and verify formal Type-2 guest component
+          script: |
+            bash scripts/pull_guest.sh \
+              --profile manifests/guest-profile.json \
+              --contract manifests/artifact-contract.json \
+              manifests/artifacts/type2-guest.candidate.json \
+              "$PWD/.work/restored/type2-guest"
+        - name: fresh pull and verify minute-scale Type-2 guest component
           script: |
             bash scripts/pull_guest.sh \
               --profile manifests/tiny-1234-profile.json \

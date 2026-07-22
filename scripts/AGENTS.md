@@ -13,7 +13,10 @@ build_guest.sh
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
 build_publish_guest.sh
-  对一个显式profile执行materialize、两次确定性build、逐文件比较，并以调用方给出的CNB output name发布OCI candidate
+  日常发布只组装一次，并用verify_guest.sh重新展开initrd、核对profile、输出hash和完整文件图后发布。
+  同一输入连续构建两次的字节复现检查属于构建算法、排序、mtime、压缩器或toolchain变化时的按需诊断，
+  不进入每次组件发布；它曾让每份大initrd重复复制、压缩和hash，不能提供额外运行正确性。
+  对一个显式profile执行materialize、build、完整verify，并以调用方给出的CNB output name发布OCI candidate
 
 verify_guest.sh
   重算输出hash，解包并核对完整initramfs文件图、/init、workload和guest shim

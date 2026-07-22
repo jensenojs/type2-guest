@@ -12,15 +12,11 @@ readonly work_root=$3
 readonly output_prefix=$4
 readonly output_name=$5
 readonly materialized="$work_root/materialized"
-readonly guest_a="$work_root/${output_prefix}-a"
-readonly guest_b="$work_root/${output_prefix}-b"
+readonly guest="$work_root/${output_prefix}"
 
 bash scripts/materialize_inputs.sh --profile "$profile" "$materialized"
-bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest_a"
-bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest_b"
-for file in bzImage initrd.cpio.gz guest-build-manifest.json; do
-  cmp "$guest_a/$file" "$guest_b/$file"
-done
-printf 'guest_reproducibility=pass\ncomponent_build=pass\n'
+bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest"
+bash scripts/verify_guest.sh --profile "$profile" "$guest"
+printf 'component_build=pass\n'
 bash scripts/publish_guest.sh --profile "$profile" --contract "$contract" \
-  --output-name "$output_name" "$guest_a"
+  --output-name "$output_name" "$guest"

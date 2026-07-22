@@ -20,7 +20,7 @@ agent_hint=problem=Build one declared Type-2 guest file graph without reading a 
 agent_hint=role=Consumes one explicit profile and its already-materialized component directories; emits bzImage, initrd.cpio.gz, and guest-build-manifest.json.
 agent_hint=profile=The profile selects exactly one workload. kimi-same-vm-paired and tiny-1234 must use distinct profile files and distinct OCI component identities.
 agent_hint=identity=The output manifest binds canonical profile SHA256, exact materialization input identities, initramfs file graph, kernel, shim, workload, and source commit.
-agent_hint=loader=When the declared userland contains glibc and /lib64/ld-linux-x86-64.so.2, the guest graph also carries the glibc audit namespace alias at /lib/x86_64-linux-gnu/ld-linux-x86-64.so.2.
+agent_hint=loader=Declared userland owns stable guest paths. Recursive ldd dependencies may only fill undeclared system-library paths; Debian usrmerge aliases are normalized to /lib/x86_64-linux-gnu and build-workspace paths are rejected.
 agent_hint=proves=Deterministic guest assembly only. It does not prove guest boot, CUDA, Type-2 compute, Kimi correctness, or TPS.
 agent_hint=next=Run verify_guest.sh with the same --profile, then publish_guest.sh with the matching profile and artifact contract.
 EOF
@@ -166,6 +166,17 @@ sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
 
+def dependency_destination(source: Path) -> Path:
+    parts=source.parts
+    if len(parts) >= 2 and parts[1] == "workspace":
+        raise SystemExit(f"dynamic dependency escaped the declared guest file graph: {source}")
+    multiarch_prefix=Path("/usr/lib/x86_64-linux-gnu")
+    try:
+        relative=source.relative_to(multiarch_prefix)
+    except ValueError:
+        return source
+    return Path("/lib/x86_64-linux-gnu")/relative
+
 def install_python_stdlib(python: Path) -> None:
     stdlib=Path(subprocess.check_output([
         str(python),"-c","import sysconfig; print(sysconfig.get_paths()['stdlib'])"
@@ -204,7 +215,7 @@ def install(source: Path, destination: Path, dependencies: bool = True) -> None:
             dependency=Path(match.group(1))
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
-            install(dependency,dependency)
+            install(dependency,dependency_destination(dependency))
 
 for source in sources[:-1]:
     install(source,source)
@@ -243,7 +254,7 @@ def install_dependencies(binary: Path) -> None:
             dependency=Path(match.group(1))
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
-            install(dependency,dependency)
+            install(dependency,dependency_destination(dependency))
 
 for source in workload_sources:
     install_dependencies(source)
@@ -254,9 +265,8 @@ install_dependencies(shim)
 install_dependencies(poweroff)
 
 # glibc's LD_AUDIT namespace resolves the interpreter through its standard
-# multiarch directory.  The ldd closure above installs the actual loader at
-# /lib64; preserve the corresponding in-guest alias whenever this glibc shape
-# is present so an audit module can load before any CUDA workload starts.
+# multiarch directory. The normalized dependency closure installs libc there
+# and the actual loader at /lib64, so preserve the corresponding guest alias.
 glibc = tree / "lib/x86_64-linux-gnu/libc.so.6"
 loader = tree / "lib64/ld-linux-x86-64.so.2"
 loader_alias = tree / "lib/x86_64-linux-gnu/ld-linux-x86-64.so.2"

@@ -31,6 +31,10 @@
         "install_path": "opt/llama/bin/libggml-base.so.0"
       },
       {
+        "source": "llama-cpp/bin/libggml-cpu.so.0",
+        "install_path": "opt/llama/bin/libggml-cpu.so.0"
+      },
+      {
         "source": "llama-cpp/bin/libggml-cuda.so.0",
         "install_path": "opt/llama/bin/libggml-cuda.so.0"
       },
@@ -119,7 +123,10 @@
     "/usr/bin/tail",
     "/usr/bin/touch",
     "/usr/bin/timeout",
-    "/usr/bin/uname"
+    "/usr/bin/uname",
+    "/usr/local/cuda/lib64/libcudart.so.12",
+    "/usr/local/cuda/lib64/libcublas.so.12",
+    "/usr/local/cuda/lib64/libcublasLt.so.12"
   ],
   "outputs": [
     {

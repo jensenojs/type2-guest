@@ -177,6 +177,11 @@ def dependency_destination(source: Path) -> Path:
         return source
     return Path("/lib/x86_64-linux-gnu")/relative
 
+def install_dependency(source: Path) -> None:
+    if str(source.resolve(strict=True)) in seen:
+        return
+    install(source,dependency_destination(source))
+
 def install_python_stdlib(python: Path) -> None:
     stdlib=Path(subprocess.check_output([
         str(python),"-c","import sysconfig; print(sysconfig.get_paths()['stdlib'])"
@@ -215,7 +220,7 @@ def install(source: Path, destination: Path, dependencies: bool = True) -> None:
             dependency=Path(match.group(1))
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
-            install(dependency,dependency_destination(dependency))
+            install_dependency(dependency)
 
 for source in sources[:-1]:
     install(source,source)
@@ -254,7 +259,7 @@ def install_dependencies(binary: Path) -> None:
             dependency=Path(match.group(1))
             if dependency.name in {"libcuda.so", "libcuda.so.1"}:
                 continue
-            install(dependency,dependency_destination(dependency))
+            install_dependency(dependency)
 
 for source in workload_sources:
     install_dependencies(source)

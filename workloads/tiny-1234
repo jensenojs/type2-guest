@@ -78,7 +78,6 @@ printf '%s\n' "$begin_ack"
 epoch=${BASH_REMATCH[1]}
 
 export LD_LIBRARY_PATH=/lib:/usr/local/cuda/lib64
-set +e
 if [[ $probe_name == cuda_init_suite ]]; then
     cublas_probe_env=(
         "LD_AUDIT=$LOADER_AUDIT"
@@ -96,29 +95,29 @@ if [[ $probe_name == cuda_init_suite ]]; then
         mkdir -p "$CUBLAS_GDB_DIR"
         cublas_probe_env+=("CUBLAS_CREATE_GDB_SYNC_DIR=$CUBLAS_GDB_DIR")
     fi
-    env "${cublas_probe_env[@]}" /bin/cuda-runtime-dlopen-kernel-probe /lib/libcublas_create_probe.so
-    cublas_exit=$?
-    if [[ $cublas_exit -eq 0 ]]; then
+    if env "${cublas_probe_env[@]}" /bin/cuda-runtime-dlopen-kernel-probe /lib/libcublas_create_probe.so; then
+        cublas_exit=0
         printf '%s\n' 'cublas_probe=pass'
     else
+        cublas_exit=$?
         printf 'cublas_probe=fail rc=%s\n' "$cublas_exit"
     fi
 
-    LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib \
-        /bin/ggml-flash-attn-ext-trigger
-    ggml_exit=$?
-    if [[ $ggml_exit -eq 0 ]]; then
+    if LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib \
+        /bin/ggml-flash-attn-ext-trigger; then
+        ggml_exit=0
         printf '%s\n' 'ggml_probe=pass'
     else
+        ggml_exit=$?
         printf 'ggml_probe=fail rc=%s\n' "$ggml_exit"
     fi
 
-    LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \
-        /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
-    tiny_exit=$?
-    if [[ $tiny_exit -eq 0 ]]; then
+    if LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \
+        /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so; then
+        tiny_exit=0
         printf '%s\n' 'tiny_probe=pass'
     else
+        tiny_exit=$?
         printf 'tiny_probe=fail rc=%s\n' "$tiny_exit"
     fi
 
@@ -129,10 +128,13 @@ if [[ $probe_name == cuda_init_suite ]]; then
         fi
     done
 else
-    LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so
-    application_exit=$?
+    if LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \
+        /bin/cuda-runtime-dlopen-kernel-probe /lib/libtiny_cuda.so; then
+        application_exit=0
+    else
+        application_exit=$?
+    fi
 fi
-set -e
 
 shopt -s nullglob
 audit_files=("$AUDIT_DIR"/*.jsonl)

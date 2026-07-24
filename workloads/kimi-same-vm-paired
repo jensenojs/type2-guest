@@ -163,6 +163,7 @@ run_case() {
         KIMI_TPS_PROMPT="$USER_PROMPT" SYSTEM_PROMPT="$SYSTEM_PROMPT" \
         THREADS="$THREADS" CTX_SIZE="$CTX_SIZE" N_PREDICT="$N_PREDICT" \
         TEMP="$TEMP" KIMI_TENSOR_PLACEMENT_JSON="$TENSOR_PLACEMENT_JSON" \
+        NO_WARMUP=1 \
         KIMI_EXTRA_LLAMA_ARGS="--seed $SEED" \
         "$BENCHMARK" >"$case_dir/logs/benchmark-driver.stdout" \
         2>"$case_dir/logs/benchmark-driver.stderr"

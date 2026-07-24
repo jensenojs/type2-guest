@@ -69,7 +69,11 @@ values=[
  str(c["protocol_version"]),str(c["run_binding"]),c["model_prefix"],
  b["entrypoint"],b["user_prompt"],b["system_prompt"],str(b["threads"]),
  str(b["ctx_size"]),str(b["n_predict"]),b["temperature"],str(b["seed"]),
- b["n_gpu_layers"],*c["case_order"],
+ json.dumps({
+     "fit": b["fit"],
+     "n_gpu_layers": b["n_gpu_layers"],
+     "tensor_buffer_overrides": b["tensor_buffer_overrides"],
+ }, separators=(",", ":")),*c["case_order"],
 ]
 open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
@@ -80,7 +84,7 @@ rm -f "$CONTRACT_FIELDS"
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
 readonly THREADS=${fields[6]} CTX_SIZE=${fields[7]} N_PREDICT=${fields[8]}
-readonly TEMP=${fields[9]} SEED=${fields[10]} N_GPU_LAYERS=${fields[11]}
+readonly TEMP=${fields[9]} SEED=${fields[10]} TENSOR_PLACEMENT_JSON=${fields[11]}
 CASE_ORDER=("${fields[@]:12}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
@@ -158,7 +162,7 @@ run_case() {
         KIMI_TPS_JSONL="$case_dir/kimi_k26_tps.jsonl" \
         KIMI_TPS_PROMPT="$USER_PROMPT" SYSTEM_PROMPT="$SYSTEM_PROMPT" \
         THREADS="$THREADS" CTX_SIZE="$CTX_SIZE" N_PREDICT="$N_PREDICT" \
-        TEMP="$TEMP" N_GPU_LAYERS="$N_GPU_LAYERS" \
+        TEMP="$TEMP" KIMI_TENSOR_PLACEMENT_JSON="$TENSOR_PLACEMENT_JSON" \
         KIMI_EXTRA_LLAMA_ARGS="--seed $SEED" \
         "$BENCHMARK" >"$case_dir/logs/benchmark-driver.stdout" \
         2>"$case_dir/logs/benchmark-driver.stderr"

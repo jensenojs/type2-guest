@@ -151,7 +151,7 @@ if [[ ${#ggml_trigger[@]} -gt 0 ]]; then
         -l:libggml-cuda.so.0 -l:libggml-base.so.0 -l:libggml.so.0
 fi
 
-python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" "$ggml_trigger_binary" "$ggml_trigger_library_dir" <<'PY'
+python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" "$ggml_trigger_binary" "$ggml_trigger_library_dir" "$ROOT" <<'PY'
 import json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
@@ -162,6 +162,7 @@ tree=Path(sys.argv[4])
 inputs=Path(sys.argv[5])
 trigger_binary=Path(sys.argv[6]) if sys.argv[6] else None
 trigger_library_dir=Path(sys.argv[7]) if sys.argv[7] else None
+root=Path(sys.argv[8])
 sources=[Path(path) for path in json.load(open(profile))["userland"]]
 sources.append(shim)
 seen=set()
@@ -227,6 +228,25 @@ for source in sources[:-1]:
 
 workload=json.load(open(profile))["workload"]
 workload_sources=[]
+for item in workload.get("local_files", []):
+    if set(item) != {"source", "install_path"}:
+        raise SystemExit("local workload file must contain source and install_path")
+    source_relative=Path(item["source"])
+    destination_relative=Path(item["install_path"])
+    if source_relative.is_absolute() or destination_relative.is_absolute():
+        raise SystemExit("local workload file paths must be relative")
+    if any(part in {"", ".", ".."} for part in source_relative.parts + destination_relative.parts):
+        raise SystemExit("local workload file paths must be normalized")
+    source=root/source_relative
+    if source.is_symlink() or not source.is_file():
+        raise SystemExit(f"local workload source must be a regular tracked file: {source_relative}")
+    try:
+        source.resolve(strict=True).relative_to(root.resolve(strict=True))
+    except ValueError as error:
+        raise SystemExit(f"local workload source escapes repository: {source_relative}") from error
+    destination=Path("/")/destination_relative
+    install(source,destination,dependencies=False)
+    workload_sources.append(source)
 for item in workload.get("files", []):
     source=inputs/item["source"]
     destination=Path("/")/item["install_path"]

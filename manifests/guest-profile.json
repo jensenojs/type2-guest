@@ -5,6 +5,12 @@
     "name": "kimi-same-vm-paired",
     "source": "workloads/kimi-same-vm-paired",
     "install_path": "bin/guest-workload",
+    "local_files": [
+      {
+        "source": "guest-tools/cxl-stage-event.py",
+        "install_path": "bin/cxl-stage-event"
+      }
+    ],
     "files": [
       {
         "source": "cxlmemsim/guest/cxl-gpu-case",

@@ -100,6 +100,13 @@ if (tree/"init").read_bytes()!=(root/"rootfs/init").read_bytes():
 workload=profile["workload"]
 if (tree/workload["install_path"]).read_bytes()!=(root/workload["source"]).read_bytes():
     raise SystemExit("tracked workload differs from initramfs")
+for item in workload.get("local_files", []):
+    if set(item) != {"source", "install_path"}:
+        raise SystemExit("local workload file declaration is malformed")
+    installed=tree/item["install_path"]
+    source=root/item["source"]
+    if source.is_symlink() or not source.is_file() or not installed.is_file() or installed.read_bytes()!=source.read_bytes():
+        raise SystemExit(f"declared local workload file differs: {item['install_path']}")
 for item in workload.get("files", []):
     if not (tree/item["install_path"]).is_file():
         raise SystemExit(f"declared workload file is missing from initramfs: {item['install_path']}")

@@ -17,6 +17,8 @@ readonly guest="$work_root/${output_prefix}"
 bash scripts/materialize_inputs.sh --profile "$profile" "$materialized"
 bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest"
 bash scripts/verify_guest.sh --profile "$profile" "$guest"
-printf 'component_build=pass\n'
 bash scripts/publish_guest.sh --profile "$profile" --contract "$contract" \
   --output-name "$output_name" "$guest"
+bash scripts/pull_guest.sh --profile "$profile" --contract "$contract" \
+  "$PWD/.work/guest/publish/candidate.json" "$PWD/.work/guest/verified-${output_name}"
+printf 'component_build=pass\n'

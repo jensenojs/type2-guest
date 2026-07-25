@@ -65,15 +65,15 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "4eabe1a0308ea2c6d308a3694b1b50e073bf5390",
+      "control_commit": "9516cec935691aee76887257fe9900ee72b08636",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
+        "source_commit": "67405d2cfaaa83a7d4b93bb3b7d88f0418e4f26a",
+        "manifest_sha256": "5dd124c71c84fe61843a307a1f517001d4c724414966002fe77c62d808a8c6d2",
         "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
-        "archive_sha256": "9324e3458f4c8fb34bcdd69908a4cf871b6991cd4c37705400879cb158f14e57",
-        "source_commit": "c4a96b2e14d5f0e870450e27a4434ce10e021bb5",
-        "manifest_sha256": "c967b29b38a4c2707f1ae66e162015e96a66076b3928e6c18820bc25cd23f4c4",
-        "digest": "sha256:0d8f81a2168895d361f5f50bd339f93cb08dbc483a9d25c405824b596c99f9c7",
-        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d"
+        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d",
+        "digest": "sha256:3a3724d1813ca931a147306fc31a2a5073676f0d94d015662f45af36e2d6bf6d",
+        "archive_sha256": "c0ccdfd6ce0ca73ac542443180371b6f73b34939f2401d493e889186f513115e"
       }
     },
     "linux-cxl-type2": {
@@ -104,15 +104,15 @@
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "2f40c052d13540108e2faeea6a636a8f41c4ee5a",
+      "control_commit": "937ac205c9f5cb25c45003812d42c7f008774f09",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
+        "source_commit": "494afac19b7a7be0036f6fbdfa684e44c4d1e70b",
+        "manifest_sha256": "8e064d0a215de9e8aabfcbb26ab94f663ca4801cbd2dd8f40bdf964aab3c0f59",
         "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
         "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
-        "digest": "sha256:5094b8542bc99132a649a84cbe964a8082aea270be405303b37ac195a35afd69",
-        "manifest_sha256": "bc1a9c45bc195f6f10c239a5243d3dc04e4a219a57a4c723ecc17fc33f468790",
-        "source_commit": "f77c51f03a9616eec1ad31f7f44b54e838205a83",
-        "archive_sha256": "045e50670ea5ad0899eeabddb25e8f3e04576d32c19662eaa0cebd240bffa6aa"
+        "digest": "sha256:89cf5e7f6eec45e38e0efc0205ea6f84f3988c0ad5a2c450120bd2abde86b319",
+        "archive_sha256": "ce08706c2f50c5f0ff0e1316aab6f6b6bc9aa32d631673384fab811ea227c47d"
       }
     }
   },

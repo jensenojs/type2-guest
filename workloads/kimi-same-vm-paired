@@ -121,19 +121,68 @@ emit_failed_case_logs() {
 publish_loader_audit() {
     local source_dir=$1
     local destination_dir=$2
-    local source_file destination_file
-    local file_count=0
+    local case_name=$3
+    local epoch=$4
+    local source_file
+    local manifest=$source_dir/publication-manifest.json
+
+    python3 - "$source_dir" "$manifest" "$case_name" "$epoch" <<'PY' || return 1
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+source_dir = Path(sys.argv[1])
+manifest = Path(sys.argv[2])
+case_name = sys.argv[3]
+epoch = int(sys.argv[4])
+files = []
+for path in sorted(source_dir.glob("*.jsonl")):
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit(f"invalid loader audit source: {path}")
+    if re.fullmatch(r"[1-9][0-9]*\.jsonl", path.name) is None:
+        raise SystemExit(f"invalid loader audit filename: {path}")
+    digest = hashlib.sha256()
+    first = None
+    expected_pid = int(path.stem)
+    with path.open("rb") as stream:
+        for line_number, line in enumerate(stream, 1):
+            digest.update(line)
+            try:
+                event = json.loads(line)
+            except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                raise SystemExit(f"invalid loader audit event {path}:{line_number}: {error}")
+            if not isinstance(event, dict) or event.get("schema_version") != 1 or event.get("kind") != "loader-audit":
+                raise SystemExit(f"unexpected loader audit event {path}:{line_number}")
+            if event.get("sequence") != line_number or event.get("pid") != expected_pid:
+                raise SystemExit(f"non-contiguous sequence or PID mismatch {path}:{line_number}")
+            if first is None:
+                first = event
+    if not isinstance(first, dict) or first.get("event") != "process-start":
+        raise SystemExit(f"loader audit does not begin with process-start: {path}")
+    files.append({
+        "name": path.name,
+        "size": path.stat().st_size,
+        "sha256": digest.hexdigest(),
+        "process_start": True,
+    })
+if not files:
+    raise SystemExit("loader audit produced no process log")
+manifest.write_text(json.dumps({
+    "schema_version": 1,
+    "classification": "kimi-loader-audit-publication",
+    "case": case_name,
+    "epoch": epoch,
+    "files": files,
+}, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+PY
 
     mkdir -p "$destination_dir"
     for source_file in "$source_dir"/*.jsonl; do
-        [[ -f $source_file ]] || continue
-        grep -q '"event":"process-start"' "$source_file" || return 1
-        destination_file=$destination_dir/${source_file##*/}
-        cp "$source_file" "$destination_file" || return 1
-        cmp -s "$source_file" "$destination_file" || return 1
-        file_count=$((file_count + 1))
+        cp "$source_file" "$destination_dir/${source_file##*/}" || return 1
     done
-    [[ $file_count -gt 0 ]]
+    cp "$manifest" "$destination_dir/publication-manifest.json"
 }
 
 run_case() {
@@ -190,8 +239,8 @@ run_case() {
     application_exit=$?
     set -e
     emit_lifecycle case benchmark_process_exited complete "$case_name" "$epoch" "exit=$application_exit"
-    if publish_loader_audit "$audit_local_dir" "$audit_dir"; then
-        audit_status=pass
+    if publish_loader_audit "$audit_local_dir" "$audit_dir" "$case_name" "$epoch"; then
+        audit_status=submitted
     else
         audit_status=publish-failed
     fi
@@ -224,7 +273,7 @@ run_case() {
     [[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${BINDING}$ ]] ||
         die "malformed end acknowledgement for $case_name"
     emit_lifecycle case case_end_acknowledged pass "$case_name" "$epoch"
-    [[ $audit_status == pass ]] || die "$case_name loader audit did not produce a process log"
+    [[ $audit_status == submitted ]] || die "$case_name loader audit publication was not submitted"
     [[ $application_exit -eq 0 ]] || die "$case_name benchmark exited $application_exit"
     emit_lifecycle case case_completed pass "$case_name" "$epoch"
     ACTIVE_CASE=

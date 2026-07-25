@@ -118,15 +118,33 @@ emit_failed_case_logs() {
     done
 }
 
+publish_loader_audit() {
+    local source_dir=$1
+    local destination_dir=$2
+    local source_file destination_file
+    local file_count=0
+
+    mkdir -p "$destination_dir"
+    for source_file in "$source_dir"/*.jsonl; do
+        [[ -f $source_file ]] || continue
+        grep -q '"event":"process-start"' "$source_file" || return 1
+        destination_file=$destination_dir/${source_file##*/}
+        cp "$source_file" "$destination_file" || return 1
+        cmp -s "$source_file" "$destination_file" || return 1
+        file_count=$((file_count + 1))
+    done
+    [[ $file_count -gt 0 ]]
+}
+
 run_case() {
     local case_name=$1
     local case_dir=$RUN_MOUNT/cases/$case_name
-    local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count audit_dir audit_status
+    local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
+    local audit_dir audit_local_dir audit_status
     mkdir -p "$case_dir/logs"
     ACTIVE_CASE=$case_name
     ACTIVE_EPOCH=0
     audit_dir=$case_dir/logs/loader-audit
-    mkdir -p "$audit_dir"
     cp "$RUN_MOUNT/guest-boot-id.txt" "$case_dir/guest-boot-id.txt"
 
     core_pattern=$case_dir/logs/kimi-core-$case_name.%e.%p.%t
@@ -145,13 +163,15 @@ run_case() {
         die "malformed begin acknowledgement for $case_name"
     epoch=${BASH_REMATCH[1]}
     ACTIVE_EPOCH=$epoch
+    audit_local_dir=/tmp/kimi-loader-audit-$case_name-$epoch
+    mkdir "$audit_local_dir"
     emit_lifecycle case case_begin_acknowledged pass "$case_name" "$epoch"
 
     emit_lifecycle case benchmark_process_started begin "$case_name" "$epoch"
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_dir" CXL_CUDA_API_PROVENANCE=1 \
+        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
         CXL_CUDA_OBSERVATION=1 LLAMA_PERF_EVENTS=1 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \
@@ -170,10 +190,10 @@ run_case() {
     application_exit=$?
     set -e
     emit_lifecycle case benchmark_process_exited complete "$case_name" "$epoch" "exit=$application_exit"
-    if find "$audit_dir" -type f -name '*.jsonl' -print -quit | grep -q .; then
+    if publish_loader_audit "$audit_local_dir" "$audit_dir"; then
         audit_status=pass
     else
-        audit_status=missing
+        audit_status=publish-failed
     fi
     printf 'loader_audit=%s directory=%s\n' "$audit_status" "$audit_dir" >"$case_dir/logs/loader-audit-status.txt"
     if [[ $application_exit -ne 0 ]]; then

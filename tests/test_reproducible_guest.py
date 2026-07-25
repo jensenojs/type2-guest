@@ -205,6 +205,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         self.assertNotIn("/usr/sbin/poweroff", profile["userland"])
         helper = (ROOT / "rootfs/guest_poweroff.c").read_text()
+        self.assertIn('strcmp(argv[1], "--umount")', helper)
+        self.assertIn("umount2(argv[2], 0)", helper)
         self.assertIn("LINUX_REBOOT_CMD_POWER_OFF", helper)
 
     def test_paired_workload_uses_the_frozen_case_and_share_boundaries(self):

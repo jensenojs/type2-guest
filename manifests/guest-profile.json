@@ -65,15 +65,15 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "cc21e8c1b6fe14a7235ba7b4a585574a74f1b430",
+      "control_commit": "20abcca9b958dc9ba50974f4bf8be86c2a414816",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
+        "manifest_sha256": "5e0e196e96fafe49def93af4061a294bf7e2f505bb6c54b7975acc973428bf23",
+        "source_commit": "a5599611754c8cb6a69950eded437a344afb14eb",
+        "digest": "sha256:dde456c83dcf91e315a228d95303bd128e82e35b5066b23dc8a6715c40407ab4",
+        "archive_sha256": "b9d13b5d2e9d6086a432bb1e5e4f7d823559753328dbeba2eaf6a758d5ec4502",
         "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d",
-        "manifest_sha256": "79bc2f8df6952c81883dc89f952206822c6f37b2b17c996443baf81bd8a178d1",
-        "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
-        "archive_sha256": "b2106dd054366f08404feaa0e0d81ca193ae04d4caef1e25de0e6e567e29be9e",
-        "source_commit": "2b2e8da7912b5a0f3ddc16e54c52fc7ca186de4e",
-        "digest": "sha256:5152ebb0fb2817353dcf43a1954ab11e8a30c2fbb252b6ed970d86e5971ddf7a"
+        "repository": "docker.cnb.cool/gevico.online/jensen/concordia"
       }
     },
     "linux-cxl-type2": {
@@ -91,27 +91,27 @@
     },
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
-      "control_commit": "36caf8a06066fa8c290c912451351e944f9d0c95",
+      "control_commit": "9183e77d8df241a5fb4e2e6d02ae5ed6da7f93f9",
       "manifest_path": "manifests/artifacts/cxlmemsim.json",
       "artifact": {
-        "manifest_sha256": "2c8d6326f531c2d4b170b0b6ec0f9c5be66e6b7cda483e09afcd5518400d6787",
+        "manifest_sha256": "38268bac0fc732d687f92bc63a11627ec1a8d1b85277a6208ead5f37a469d3ec",
+        "source_commit": "141ab50acd3e8d8fdd1ea5f9d379e43a402fabec",
+        "digest": "sha256:1abc5ef008ad9fa4bb33481ce2782805566e1d70636ca8c04d23d1a3c8914194",
+        "archive_sha256": "28dc84c70c9693b99e2ac65044ba802731d9615a2ea291aa8a6754febe73cc73",
         "profile_sha256": "d9952a7df9c2ff621448da9ff7c23a603321b4754c2a5c7ebebd3bae20c01eda",
-        "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
-        "archive_sha256": "44eec6af68f11d6507d4d10d16f2b5485813dada73f382c041cf7316efaa2e83",
-        "digest": "sha256:4ac8efcf3d20e9cfbafe5e7c18b94386a65d8eabdbe0addec7d76fa5aa78bbc9",
-        "source_commit": "7baf5260a448725e7d337fc4cf17063bfc052ba1"
+        "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim"
       }
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "8db937efe69decb1e8a966c34532ec20b75044da",
+      "control_commit": "e5d4a15b65fb8aae3174300c29dac750131088ce",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
+        "manifest_sha256": "743ed2c24353a8102010b3412facfd9a9f013c2d11f6322ceeaeaf42a21d17a0",
+        "source_commit": "e54164a8fa68ba75554d752f507dcebd90e8f78b",
+        "digest": "sha256:78f3fe9022090b4d978959108851fbe8433f5574064807f8a60f1e74df0e52db",
+        "archive_sha256": "830ca5d3cfecc6acd4be97e167a5ea601a9dd2ffe5c8fae6c6ff86f9e531e176",
         "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
-        "source_commit": "c5d30eccb81d8bd07b58c13eef95ab959cbac212",
-        "manifest_sha256": "fda0c46298667498cc2ffcb406754391f09d494cae83bff8cc0fdb4a54538fdb",
-        "digest": "sha256:737de54960b50ef2dca1a1cc5ea31a605daa93e0ce7fba3e62d05f7b1514ee8c",
-        "archive_sha256": "240642a332928792eec59de50f1c1e22ca1979adaafe387f0dce431176cda409",
         "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp"
       }
     }

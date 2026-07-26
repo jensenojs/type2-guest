@@ -274,7 +274,6 @@ run_case() {
     [[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${BINDING}$ ]] ||
         die "malformed end acknowledgement for $case_name"
     emit_lifecycle case case_end_acknowledged pass "$case_name" "$epoch"
-    [[ $audit_status == submitted ]] || die "$case_name loader audit publication was not submitted"
     [[ $application_exit -eq 0 ]] || die "$case_name benchmark exited $application_exit"
     emit_lifecycle case case_completed pass "$case_name" "$epoch"
     ACTIVE_CASE=

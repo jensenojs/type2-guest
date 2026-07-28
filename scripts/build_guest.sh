@@ -137,6 +137,8 @@ ggml_trigger_library_dir=
 if [[ ${#ggml_trigger[@]} -gt 0 ]]; then
     [[ ${#ggml_trigger[@]} -eq 4 ]] || die "malformed ggml_flash_attn_ext_trigger profile entry"
     command -v c++ >/dev/null || die "missing command: c++"
+    command -v ccache >/dev/null || die "missing command: ccache"
+    : "${CCACHE_DIR:?CCACHE_DIR is required when building the GGML trigger}"
     ggml_trigger_source=$INPUTS/${ggml_trigger[0]}
     ggml_trigger_include_dir=$INPUTS/${ggml_trigger[1]}
     ggml_trigger_library_dir=$INPUTS/${ggml_trigger[2]}
@@ -146,7 +148,10 @@ if [[ ${#ggml_trigger[@]} -gt 0 ]]; then
         [[ -e $path ]] || die "missing declared GGML trigger build input: $path"
     done
     ggml_trigger_binary=$OUTPUT/ggml-flash-attn-ext-trigger
-    c++ -O2 -std=c++17 -I "$ggml_trigger_include_dir" -o "$ggml_trigger_binary" "$ggml_trigger_source" \
+    ggml_trigger_object=$OUTPUT/ggml-flash-attn-ext-trigger.o
+    CCACHE_COMPILERCHECK=content ccache c++ -O2 -std=c++17 -I "$ggml_trigger_include_dir" \
+        -c "$ggml_trigger_source" -o "$ggml_trigger_object"
+    c++ -o "$ggml_trigger_binary" "$ggml_trigger_object" \
         -L "$ggml_trigger_library_dir" -Wl,-rpath,/opt/llama/bin -Wl,-rpath-link,"$ggml_trigger_library_dir" \
         -l:libggml-cuda.so.0 -l:libggml-base.so.0 -l:libggml.so.0
 fi

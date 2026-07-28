@@ -5,6 +5,8 @@
 
 .type2-guest-component-tools: &type2-guest-component-tools
   image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:ec2050e6c8038093977867503255638c37fdeffb6e4dfbf24cbd95114a3676d0
+  volumes:
+    - type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write
 
 .type2-guest-docker-service: &type2-guest-docker-service
   - docker
@@ -41,6 +43,8 @@ $:
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
+      env:
+        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
         - name: build verify and publish formal Type-2 guest
@@ -56,6 +60,8 @@ $:
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
+      env:
+        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
         - name: build verify and publish minute-scale Type-2 guest
@@ -72,6 +78,8 @@ $:
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
+      env:
+        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
         - name: build verify and publish formal Type-2 guest

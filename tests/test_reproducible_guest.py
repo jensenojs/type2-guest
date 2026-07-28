@@ -224,6 +224,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertNotIn("config_binding=${BINDING}", workload)
         self.assertIn('KIMI_TPS_CASES="$case_name"', workload)
         self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
+        self.assertIn('GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"', workload)
+        self.assertIn('"1" if o["first_token_numeric"] else "0"', workload)
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
 
     def test_paired_workload_emits_runner_failure_logs_before_case_end(self):
@@ -284,6 +286,11 @@ class ReproducibleGuestContract(unittest.TestCase):
         build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
         self.assertEqual(build_publish.count('bash scripts/build_guest.sh'), 1)
         self.assertEqual(build_publish.count('bash scripts/verify_guest.sh'), 1)
+
+    def test_tiny_trigger_uses_persistent_compiler_cache(self):
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        self.assertIn("type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write", pipeline)
+        self.assertEqual(pipeline.count("CCACHE_DIR: /cache/type2-guest/ccache"), 3)
 
     def test_guest_entrypoints_require_explicit_profile_and_contract(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()

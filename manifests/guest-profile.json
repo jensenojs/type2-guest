@@ -65,15 +65,15 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "e2d5da9b62fb178c88bc21c30ae5cd29ff30ffac",
+      "control_commit": "2893ca3e072811a7a773b1bfceb843f8a985441b",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
         "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
-        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d",
-        "digest": "sha256:2cbc0a407f884db87a70365419c2a0ad3a8c10c1684ea2daa0832c77910f1c33",
-        "manifest_sha256": "e2220cebabb8a362fec931afd95673503dcf27bdde6343dca8ae6b57a672640d",
-        "archive_sha256": "b9d13b5d2e9d6086a432bb1e5e4f7d823559753328dbeba2eaf6a758d5ec4502",
-        "source_commit": "2557e78fc6761e4108a9759c21aadca328bacfda"
+        "digest": "sha256:17f2858183445f94915d252c3b92f2d6d21a321d19f0360d07acc843764cbf20",
+        "source_commit": "d6ddeef9beddeb0047d213d427be01b3d6289675",
+        "archive_sha256": "5d1cafbeb9fcf52ded47b592a00a9e7b9d2a7c6915e8e49c87404fa72486d8f7",
+        "manifest_sha256": "a098817628180edda8caa618b733c2cf51b4d773c8862a3a6ff3ee111485a7d4",
+        "profile_sha256": "814aaa7f93083eb1de81584cf79dde0c01a96cec4ac01cf57346f7f65b3c316d"
       }
     },
     "linux-cxl-type2": {

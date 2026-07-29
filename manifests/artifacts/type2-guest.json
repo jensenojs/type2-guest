@@ -1,8 +1,8 @@
 {
   "archive_sha256": "5711d84939de8f7c600ba5a72084835f3e63d3c27a6f37fcaea4f8ffcbb0198f",
-  "digest": "sha256:cc85d50f15f49f333502e162a54ac4d7bbd4dbe04b48d4b27fc32132b11f2ea4",
-  "manifest_sha256": "dcf342ef949a184cd1d1cfe950ef5e093b7e7388092a957c0a73250dfe05ca1f",
-  "profile_sha256": "4f957ac5a66822c5fb75db35b8eb6255dc4fe69f32b8f756404e18ed53a33383",
+  "digest": "sha256:5ef0082af929d791690d1f261f573d330bcfbfda7695a26e8640ce7c88f807bb",
+  "manifest_sha256": "0ff2de38960a5ae8f6c89eadd8552a11ac1bb2e58bc392487a263656eeaf4824",
+  "profile_sha256": "458de8f6f52153fcb578c26c47c2e989e22645427aa1423fac768c6bcb856ca6",
   "repository": "docker.cnb.cool/gevico.online/jensen/type2-guest",
-  "source_commit": "b4484a1e1d92f44f575b4b3afb2679df12f6121f"
+  "source_commit": "8c632a4e1a08d05c18e2b5e979a444f9a5b202bb"
 }

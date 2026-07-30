@@ -46,6 +46,7 @@ class MaterializeInputsCliTests(unittest.TestCase):
         self.assertIn('--container-runtime "$container_runtime"', source)
         self.assertIn('--work-dir "$pull_work"', source)
         self.assertIn('pull_work=${WORK}/pulls/${name}', source)
+        self.assertIn('mkdir -p "$WORK/sources" "$WORK/pulls" "$OUTPUT"', source)
 
 
 if __name__ == "__main__":

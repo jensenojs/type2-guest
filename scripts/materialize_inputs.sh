@@ -78,7 +78,7 @@ for command in git python3 "$container_runtime"; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done
 
-mkdir -p "$WORK/sources" "$OUTPUT"
+mkdir -p "$WORK/sources" "$WORK/pulls" "$OUTPUT"
 
 mapfile -t components < <(python3 - "$PROFILE" <<'PY'
 import json, sys

@@ -14,6 +14,12 @@ readonly output_name=$5
 readonly materialized="$work_root/materialized"
 readonly guest="$work_root/${output_prefix}"
 
+if [[ -e $work_root || -L $work_root ]]; then
+  printf 'error: work root already exists: %s\n' "$work_root" >&2
+  exit 1
+fi
+mkdir -p "$work_root"
+
 bash scripts/materialize_inputs.sh --profile "$profile" \
   --work-root "$work_root/materialize-work" "$materialized"
 bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest"

@@ -290,6 +290,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(build_publish.count('bash scripts/build_guest.sh'), 1)
         self.assertEqual(build_publish.count('bash scripts/verify_guest.sh'), 1)
 
+    def test_build_publish_owns_an_empty_execution_root_before_materialization(self):
+        build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
+        self.assertIn('if [[ -e $work_root || -L $work_root ]]; then', build_publish)
+        create_root = 'mkdir -p "$work_root"'
+        self.assertIn(create_root, build_publish)
+        self.assertLess(build_publish.index(create_root), build_publish.index("bash scripts/materialize_inputs.sh"))
+        self.assertIn('--work-root "$work_root/materialize-work"', build_publish)
+
     def test_tiny_trigger_uses_persistent_compiler_cache(self):
         pipeline = (ROOT / ".cnb.yml").read_text()
         self.assertIn("type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write", pipeline)

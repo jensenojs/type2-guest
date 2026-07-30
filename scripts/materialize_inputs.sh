@@ -93,7 +93,6 @@ for row in "${components[@]}"; do
     IFS=$'\t' read -r name repository commit manifest_path <<<"$row"
     source_dir=${WORK}/sources/${name}
     output_dir=${OUTPUT}/${name}
-    pull_work=${WORK}/pulls/${name}
     env GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 \
         git clone --no-checkout --progress "$repository" "$source_dir"
     git -C "$source_dir" checkout --detach "$commit"
@@ -111,10 +110,7 @@ PY
 
     (
         cd "$source_dir"
-        bash scripts/pull_component.sh \
-            --container-runtime "$container_runtime" \
-            --work-dir "$pull_work" \
-            "$manifest_path" "$output_dir"
+        bash scripts/pull_component.sh --container-runtime "$container_runtime" "$manifest_path" "$output_dir"
     )
 done
 

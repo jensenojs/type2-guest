@@ -23,6 +23,7 @@ verify_guest.sh
 
 materialize_inputs.sh
   在调用者指定的空work root中checkout profile声明的组件control commit，逐字段绑定official artifact manifest，调用组件自己的pull入口；默认Docker，可显式转发Podman
+  每个组件puller同时接收所选container runtime与`WORK/pulls/<input>`空路径；组件仓拥有自己的artifact验证规则，本仓只统一execution目录合同
   development workspace可用重复的`--development-override INPUT:PATH=SOURCE`替换一个已经materialize的普通文件；脚本要求source checkout没有tracked diff，并把artifact原字节、override字节、source remote/commit/path写入materialization.json。正式发布不传该参数
 
 guest_artifact.py / publish_guest.sh / pull_guest.sh

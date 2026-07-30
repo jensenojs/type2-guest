@@ -65,7 +65,7 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "fa8328bff9958efb30eb7019921adce15a83486a",
+      "control_commit": "2f50cb78f4a47fc776240d30d17150bf19be18cb",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
         "source_commit": "aad907d0ccd4ada92ca544390af0410a4c70a283",
@@ -78,7 +78,7 @@
     },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
-      "control_commit": "e6085aba83529d73f903dccf4e240c4ba9e7054c",
+      "control_commit": "e96bee8886d1e6409db33801d4b792d6ab1e45f4",
       "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
       "artifact": {
         "digest": "sha256:d9a55433c719a4a142df79df6b5ad3a44b961129395400bc3aff6b225e8a4e2d",
@@ -91,7 +91,7 @@
     },
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
-      "control_commit": "5296b5cfb911de9685360b420e96c6765278684a",
+      "control_commit": "2cdf3d904b58855900a82a0dade80b019aa25dfd",
       "manifest_path": "manifests/artifacts/cxlmemsim.json",
       "artifact": {
         "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
@@ -104,7 +104,7 @@
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "a88d4801a82583dc2eacc33b6aca56a9e38b37bc",
+      "control_commit": "673905a1d2b5bd345fbf752bd6719464f9a14eee",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
         "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",

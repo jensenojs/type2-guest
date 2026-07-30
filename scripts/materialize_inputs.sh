@@ -3,9 +3,9 @@ set -euo pipefail
 
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly ASKPASS=${ROOT}/scripts/cnb_git_askpass.sh
-readonly WORK=${ROOT}/.work/inputs
 container_runtime=docker
 profile=
+work_root=
 development_overrides=()
 
 die() {
@@ -32,12 +32,15 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --help|-h)
-            printf '%s\n' "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
+            printf '%s\n' "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
             exit 0 ;;
         --hint) hint; exit 0 ;;
         --profile)
             [[ $# -ge 2 ]] || usage "--profile requires a value"
             profile=$2; shift 2 ;;
+        --work-root)
+            [[ $# -ge 2 ]] || usage "--work-root requires a value"
+            work_root=$2; shift 2 ;;
         --container-runtime)
             [[ $# -ge 2 ]] || usage "--container-runtime requires a value"
             container_runtime=$2; shift 2 ;;
@@ -54,10 +57,17 @@ case "$container_runtime" in
     *) usage "--container-runtime must be docker or podman" ;;
 esac
 [[ -n $profile ]] || usage "--profile is required"
-[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
+[[ -n $work_root ]] || usage "--work-root is required"
+[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
 readonly OUTPUT=$(realpath -m "$1")
 readonly PROFILE=$(realpath "$profile")
+readonly WORK=$(realpath -m "$work_root")
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
+[[ $WORK == /* ]] || die "work root must be absolute"
+[[ ! -e $WORK && ! -L $WORK ]] || die "work root already exists: $WORK"
+[[ -d $(dirname -- "$WORK") && ! -L $(dirname -- "$WORK") ]] || die "work root parent must be an existing real directory"
+case "$ROOT/" in "$WORK/"*) die "work root cannot contain the source repository" ;; esac
+[[ $WORK != "$ROOT" ]] || die "work root cannot equal the source repository"
 : "${CNB_TOKEN_USER_NAME:?CNB_TOKEN_USER_NAME is required}"
 : "${CNB_TOKEN:?CNB_TOKEN is required}"
 
@@ -68,7 +78,6 @@ for command in git python3 "$container_runtime"; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done
 
-rm -rf "$WORK"
 mkdir -p "$WORK/sources" "$OUTPUT"
 
 mapfile -t components < <(python3 - "$PROFILE" <<'PY'
@@ -84,6 +93,7 @@ for row in "${components[@]}"; do
     IFS=$'\t' read -r name repository commit manifest_path <<<"$row"
     source_dir=${WORK}/sources/${name}
     output_dir=${OUTPUT}/${name}
+    pull_work=${WORK}/pulls/${name}
     env GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 \
         git clone --no-checkout --progress "$repository" "$source_dir"
     git -C "$source_dir" checkout --detach "$commit"
@@ -101,7 +111,10 @@ PY
 
     (
         cd "$source_dir"
-        bash scripts/pull_component.sh --container-runtime "$container_runtime" "$manifest_path" "$output_dir"
+        bash scripts/pull_component.sh \
+            --container-runtime "$container_runtime" \
+            --work-dir "$pull_work" \
+            "$manifest_path" "$output_dir"
     )
 done
 

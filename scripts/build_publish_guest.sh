@@ -14,7 +14,8 @@ readonly output_name=$5
 readonly materialized="$work_root/materialized"
 readonly guest="$work_root/${output_prefix}"
 
-bash scripts/materialize_inputs.sh --profile "$profile" "$materialized"
+bash scripts/materialize_inputs.sh --profile "$profile" \
+  --work-root "$work_root/materialize-work" "$materialized"
 bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest"
 bash scripts/verify_guest.sh --profile "$profile" "$guest"
 bash scripts/publish_guest.sh --profile "$profile" --contract "$contract" \

@@ -31,10 +31,21 @@ class MaterializeInputsCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("--profile is required", result.stderr)
 
+    def test_missing_work_root_is_usage_error(self):
+        result = self.run_script("--profile", "/unused-profile", "/unused-output")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--work-root is required", result.stderr)
+
     def test_unknown_option_is_usage_error(self):
         result = self.run_script("--unexpected", "/unused-output")
         self.assertEqual(result.returncode, 2)
         self.assertIn("unknown argument: --unexpected", result.stderr)
+
+    def test_component_puller_receives_runtime_and_owned_work_directory(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('--container-runtime "$container_runtime"', source)
+        self.assertIn('--work-dir "$pull_work"', source)
+        self.assertIn('pull_work=${WORK}/pulls/${name}', source)
 
 
 if __name__ == "__main__":

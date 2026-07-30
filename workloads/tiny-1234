@@ -12,6 +12,7 @@ probe_name=tiny
 trap 'rc=$?; printf "%s_probe=fail rc=%s\n" "$probe_name" "$rc"; finish "$rc"' ERR
 readonly RUN_MOUNT=/mnt/paired-run
 readonly LOADER_AUDIT=/lib/libcxl-loader-audit.so
+readonly CASE_CONTROL=/bin/cxl-gpu-case
 
 binding=
 cublas_registration_expected=
@@ -75,6 +76,14 @@ readonly AUDIT_DIR=$RUN_MOUNT/cases/tiny/logs/loader-audit
 mkdir -p "$AUDIT_DIR"
 readonly MODULE_CORPUS_ROOT=$RUN_MOUNT/module-corpus
 
+begin_ack=$(/bin/cxl-gpu-case begin --case baseline --binding "$binding")
+printf '%s\n' "$begin_ack"
+[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=1\ case=baseline\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${binding}\ config_binding=([1-9][0-9]*)$ ]] || {
+    printf '%s\n' 'tiny_probe=fail reason=malformed-case-begin-ack' >&2
+    finish 1
+}
+epoch=${BASH_REMATCH[1]}
+
 if [[ $cxl_mem_active_gate == 1 ]]; then
     [[ -x /bin/cxl-mem-active-gate ]] || {
         printf '%s\n' 'cxl_mem_active_gate=fail reason=missing-gate-binary' >&2
@@ -85,17 +94,16 @@ if [[ $cxl_mem_active_gate == 1 ]]; then
     else
         gate_exit=$?
         printf 'cxl_mem_active_gate=fail rc=%s\n' "$gate_exit" >&2
+        # Close the already-open formal case so QEMU records the failed
+        # producer boundary and performs its normal cleanup before shutdown.
+        gate_end_ack=$("$CASE_CONTROL" end \
+            --epoch "$epoch" \
+            --application-exit "$gate_exit" \
+            --binding "$binding" || true)
+        printf '%s\n' "$gate_end_ack"
         finish "$gate_exit"
     fi
 fi
-
-begin_ack=$(/bin/cxl-gpu-case begin --case baseline --binding "$binding")
-printf '%s\n' "$begin_ack"
-[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=1\ case=baseline\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${binding}\ config_binding=([1-9][0-9]*)$ ]] || {
-    printf '%s\n' 'tiny_probe=fail reason=malformed-case-begin-ack' >&2
-    finish 1
-}
-epoch=${BASH_REMATCH[1]}
 
 export LD_LIBRARY_PATH=/lib:/usr/local/cuda/lib64
 if [[ $probe_name == cuda_init_suite ]]; then

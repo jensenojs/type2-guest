@@ -17,6 +17,7 @@ binding=
 cublas_registration_expected=
 cublas_module_corpus_expected=
 cublas_gdb_sync=0
+cxl_mem_active_gate=0
 for parameter in $(cat /proc/cmdline); do
     case "$parameter" in
         cxl_tiny_binding=*) binding=${parameter#cxl_tiny_binding=} ;;
@@ -25,6 +26,7 @@ for parameter in $(cat /proc/cmdline); do
         cxl_cublas_module_corpus_expected=*)
             cublas_module_corpus_expected=${parameter#cxl_cublas_module_corpus_expected=} ;;
         cxl_cublas_gdb_sync=*) cublas_gdb_sync=${parameter#cxl_cublas_gdb_sync=} ;;
+        cxl_mem_active_gate=*) cxl_mem_active_gate=${parameter#cxl_mem_active_gate=} ;;
     esac
 done
 [[ $binding =~ ^[1-9][0-9]*$ ]] || {
@@ -50,6 +52,10 @@ fi
     printf '%s\n' 'cublas_probe=fail reason=invalid-gdb-sync-flag' >&2
     finish 1
 }
+[[ $cxl_mem_active_gate == 0 || $cxl_mem_active_gate == 1 ]] || {
+    printf '%s\n' 'cxl_mem_active_gate=fail reason=invalid-cxl-mem-active-gate-flag' >&2
+    finish 1
+}
 [[ $cublas_gdb_sync == 0 || -n $cublas_registration_expected ]] || {
     printf '%s\n' 'cublas_probe=fail reason=gdb-sync-requires-cublas-suite' >&2
     finish 1
@@ -68,6 +74,20 @@ mount -t 9p -o trans=virtio,version=9p2000.L,cache=none paired-run "$RUN_MOUNT"
 readonly AUDIT_DIR=$RUN_MOUNT/cases/tiny/logs/loader-audit
 mkdir -p "$AUDIT_DIR"
 readonly MODULE_CORPUS_ROOT=$RUN_MOUNT/module-corpus
+
+if [[ $cxl_mem_active_gate == 1 ]]; then
+    [[ -x /bin/cxl-mem-active-gate ]] || {
+        printf '%s\n' 'cxl_mem_active_gate=fail reason=missing-gate-binary' >&2
+        finish 1
+    }
+    if /bin/cxl-mem-active-gate; then
+        printf '%s\n' 'cxl_mem_active_gate=pass'
+    else
+        gate_exit=$?
+        printf 'cxl_mem_active_gate=fail rc=%s\n' "$gate_exit" >&2
+        finish "$gate_exit"
+    fi
+fi
 
 begin_ack=$(/bin/cxl-gpu-case begin --case baseline --binding "$binding")
 printf '%s\n' "$begin_ack"

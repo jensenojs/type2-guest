@@ -11,6 +11,10 @@
         "install_path": "bin/cxl-gpu-case"
       },
       {
+        "source": "cxlmemsim/guest/cxl-mem-active-gate",
+        "install_path": "bin/cxl-mem-active-gate"
+      },
+      {
         "source": "cxlmemsim/guest/libcxl-loader-audit.so",
         "install_path": "lib/libcxl-loader-audit.so"
       },

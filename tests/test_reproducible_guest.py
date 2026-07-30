@@ -215,7 +215,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn(required_device_paths, workload)
         self.assertNotIn("/dev/cxl_gpu0", workload)
         self.assertIn('mount -t virtiofs -o ro,dax=always kimi-model "$MODEL_MOUNT"', workload)
-        self.assertIn('"1" if p["logs_enabled"] else "0"', workload)
+        self.assertIn('"1" if c["logs"]["guest_cuda_calls"] else "0"', workload)
         self.assertIn('if [[ $DETAILED_LOGS == 1 ]]; then', workload)
         self.assertIn('cuda_observation_env=(CXL_CUDA_OBSERVATION_LOG="$case_dir/logs/$case_name.cuda-observation.log")', workload)
         self.assertIn('"${cuda_observation_env[@]}"', workload)

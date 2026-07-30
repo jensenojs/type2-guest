@@ -76,7 +76,7 @@ values=[
      "n_gpu_layers": b["n_gpu_layers"],
      "tensor_buffer_overrides": b["tensor_buffer_overrides"],
  }, separators=(",", ":")),"1" if o["first_token_numeric"] else "0",
- "1" if p["logs_enabled"] else "0",*c["case_order"],
+ "1" if c["logs"]["guest_cuda_calls"] else "0",*c["case_order"],
 ]
 open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY

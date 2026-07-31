@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-readonly MODEL_MOUNT=/mnt/models/fixed-1p5b
 readonly RUN_MOUNT=/mnt/paired-run
 readonly CONTRACT=$RUN_MOUNT/run-contract.json
 readonly CONTRACT_FIELDS=/tmp/fixed-1p5b-contract-fields
@@ -24,8 +23,7 @@ for path in "$CASE_CONTROL" "$RUNNER"; do
     [[ -x $path ]] || die "missing-required-executable:$path"
 done
 
-mkdir -p "$MODEL_MOUNT" "$RUN_MOUNT"
-mount -t virtiofs -o ro fixed-1p5b-model "$MODEL_MOUNT"
+mkdir -p "$RUN_MOUNT"
 mount -t 9p -o trans=virtio,version=9p2000.L,cache=none paired-run "$RUN_MOUNT"
 [[ -f $CONTRACT ]] || die missing-run-contract
 
@@ -36,17 +34,27 @@ import sys
 from pathlib import PurePosixPath
 
 contract = json.load(open(sys.argv[1], encoding="utf-8"))
-expected = {"protocol_version", "model", "workload", "oracle", "data_route"}
+expected = {"protocol_version", "model", "case", "workload", "oracle", "data_route"}
 if set(contract) != expected:
     raise SystemExit("fixed 1.5B run contract has unexpected fields")
 if contract["protocol_version"] != 1:
     raise SystemExit("unsupported fixed 1.5B run contract protocol")
 model = contract["model"]
-if set(model) != {"filename"} or not isinstance(model["filename"], str):
-    raise SystemExit("model must contain only filename")
+model_keys = {"filename", "transport", "tag", "guest_mount", "read_only"}
+if set(model) != model_keys or not isinstance(model["filename"], str):
+    raise SystemExit("invalid model binding fields")
 filename = PurePosixPath(model["filename"])
 if filename.is_absolute() or len(filename.parts) != 1 or filename.name in {"", ".", ".."}:
     raise SystemExit("model filename must be one normalized basename")
+mount = PurePosixPath(model["guest_mount"])
+if not mount.is_absolute() or ".." in mount.parts or mount == PurePosixPath("/"):
+    raise SystemExit("model guest_mount must be a normalized non-root absolute path")
+if model["transport"] != "virtiofs" or model["read_only"] is not True:
+    raise SystemExit("model binding must use readonly virtiofs")
+if not isinstance(model["tag"], str) or re.fullmatch(r"[A-Za-z0-9_.-]+", model["tag"]) is None:
+    raise SystemExit("invalid model mount tag")
+if contract["case"] != "concordia":
+    raise SystemExit("tracked fixed 1.5B requires concordia case control")
 
 workload = contract["workload"]
 workload_keys = {
@@ -94,7 +102,7 @@ if mode != "disabled":
         raise SystemExit("minimum_transfer_bytes must cover one prefix")
 
 values = [
-    str(contract["protocol_version"]), model["filename"],
+    str(contract["protocol_version"]), model["filename"], model["guest_mount"], model["tag"], contract["case"],
     workload["prompt"], str(workload["n_predict"]), str(workload["ctx"]),
     str(workload["threads"]), str(workload["n_gpu_layers"]),
     str(workload["temperature"]), str(workload["seed"]),
@@ -111,25 +119,28 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 12 || ${#fields[@]} -eq 15 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 15 || ${#fields[@]} -eq 18 ]] || die malformed-run-contract-projection
 
-readonly PROTOCOL=${fields[0]} MODEL_FILENAME=${fields[1]} PROMPT=${fields[2]}
-readonly N_PREDICT=${fields[3]} CTX=${fields[4]} THREADS=${fields[5]}
-readonly N_GPU_LAYERS=${fields[6]} TEMPERATURE=${fields[7]} SEED=${fields[8]}
-readonly ORACLE_IDENTITY=${fields[9]} EXPECTED_STDOUT_SHA256=${fields[10]}
-readonly HTOD_ROUTE_MODE=${fields[11]}
+readonly PROTOCOL=${fields[0]} MODEL_FILENAME=${fields[1]} MODEL_MOUNT=${fields[2]}
+readonly MODEL_TAG=${fields[3]} CASE_NAME=${fields[4]} PROMPT=${fields[5]}
+readonly N_PREDICT=${fields[6]} CTX=${fields[7]} THREADS=${fields[8]}
+readonly N_GPU_LAYERS=${fields[9]} TEMPERATURE=${fields[10]} SEED=${fields[11]}
+readonly ORACLE_IDENTITY=${fields[12]} EXPECTED_STDOUT_SHA256=${fields[13]}
+readonly HTOD_ROUTE_MODE=${fields[14]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 12 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 15 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
 else
-    [[ ${#fields[@]} -eq 15 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[12]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[13]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[14]}
+    [[ ${#fields[@]} -eq 18 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[15]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[16]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[17]}
 fi
 readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
+mkdir -p "$MODEL_MOUNT"
+mount -t virtiofs -o ro "$MODEL_TAG" "$MODEL_MOUNT"
 [[ -f $MODEL ]] || die "missing-model:$MODEL_FILENAME"
 
 BINDING=
@@ -141,11 +152,12 @@ done
 [[ $BINDING =~ ^[1-9][0-9]*$ ]] || die missing-or-invalid-cxl-fixed-binding
 readonly BINDING
 
-begin_ack=$($CASE_CONTROL begin --case baseline --binding "$BINDING")
+begin_ack=$($CASE_CONTROL begin --case "$CASE_NAME" --binding "$BINDING")
 printf '%s\n' "$begin_ack"
-[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=baseline\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
+[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${CASE_NAME}\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
     die malformed-case-begin-ack
 readonly CASE_EPOCH=${BASH_REMATCH[1]}
+[[ ${BASH_REMATCH[2]} == "$BINDING" ]] || die case-begin-config-binding-mismatch
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
 set +e

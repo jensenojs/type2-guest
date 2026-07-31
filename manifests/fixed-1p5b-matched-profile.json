@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "component": "type2-fixed-1p5b-guest",
+  "workload": {
+    "name": "fixed-1p5b-matched",
+    "source": "workloads/fixed-1p5b-matched",
+    "install_path": "bin/guest-workload",
+    "files": [
+      {
+        "source": "cxlmemsim/guest/cxl-gpu-case",
+        "install_path": "bin/cxl-gpu-case"
+      },
+      {
+        "source": "llama-cpp/bin/llama-completion",
+        "install_path": "opt/llama/bin/llama-completion"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-base.so.0",
+        "install_path": "opt/llama/bin/libggml-base.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cpu.so.0",
+        "install_path": "opt/llama/bin/libggml-cpu.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cuda.so.0",
+        "install_path": "opt/llama/bin/libggml-cuda.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml.so.0",
+        "install_path": "opt/llama/bin/libggml.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama-common.so.0",
+        "install_path": "opt/llama/bin/libllama-common.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama.so.0",
+        "install_path": "opt/llama/bin/libllama.so.0"
+      }
+    ]
+  },
+  "inputs": {
+    "linux-cxl-type2": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
+      "control_commit": "bc9ba85b64867f640fb77960a8af15533173790c",
+      "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
+      "artifact": {
+        "repository": "docker.cnb.cool/gevico.online/jensen/linux-cxl-type2",
+        "profile_sha256": "c38a4983601109599a3573eb0bca84ef2a4ab675d6e18c2b2664ee1de81ad6bf",
+        "archive_sha256": "d5e5d4e18ecd049d308c83e974f0cf7b519503645d4dce03c99c01b123439c45",
+        "source_commit": "e96bee8886d1e6409db33801d4b792d6ab1e45f4",
+        "digest": "sha256:ea68e4066a8caa134b18508a4bbd49833297ec39d278486662cad31c5d31f54b",
+        "manifest_sha256": "4ad00a8105ea84237a7ae9e399d495573f8d78251aa8946903907d85f25390c2"
+      }
+    },
+    "cxlmemsim": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
+      "control_commit": "2cdf3d904b58855900a82a0dade80b019aa25dfd",
+      "manifest_path": "manifests/artifacts/cxlmemsim.json",
+      "artifact": {
+        "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
+        "archive_sha256": "445b59ae9385a7323a36975d63b86f4fe6da31de0c3d801daae83fb62845ac3d",
+        "digest": "sha256:4c3f7b8463e770e41b248bb8546af603cd22c9eaca33c8e3f79eb2dc4fe96a7f",
+        "profile_sha256": "9ca34dc0d5c131df00ffb51f7d107838a020d0e842e50c23eb49e34a71f11fe5",
+        "manifest_sha256": "598abbe87f9836eb2751133af1cad541aa0659391dcca4f01823280e152ee123",
+        "source_commit": "984feab199298ba3d6670714fae2ea17d001d56b"
+      }
+    },
+    "llama-cpp": {
+      "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
+      "control_commit": "673905a1d2b5bd345fbf752bd6719464f9a14eee",
+      "manifest_path": "manifests/artifacts/llama-cpp.json",
+      "artifact": {
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
+        "digest": "sha256:a4aa618c506f853e2001f4a7b3214d29050053b68d4c8709bd2bd43a46a61b1b",
+        "profile_sha256": "cf96785e829724171bc15a71316b54efd9f2377b87ac0be5d49e3273b85f7b3f",
+        "manifest_sha256": "a2b6d76093d3c7a2b7c7e92ffdec1386ba1a02f1c31d91267a4d6419e8ac5cae",
+        "source_commit": "fde209fc603f48242cb21fbde8b9101dc162bb0d",
+        "archive_sha256": "e2e965fdef0810abe5864cd9ee1b3743477cae4ecf20753aacb0c944bd4041f7"
+      }
+    }
+  },
+  "userland": [
+    "/bin/bash",
+    "/usr/bin/cat",
+    "/usr/bin/mount",
+    "/usr/bin/python3",
+    "/usr/bin/rm",
+    "/usr/bin/sync",
+    "/usr/local/cuda/lib64/libcudart.so.12",
+    "/usr/local/cuda/lib64/libcublas.so.12",
+    "/usr/local/cuda/lib64/libcublasLt.so.12"
+  ],
+  "outputs": [
+    {
+      "path": "bzImage",
+      "type": "file",
+      "mode": "0644"
+    },
+    {
+      "path": "initrd.cpio.gz",
+      "type": "file",
+      "mode": "0644"
+    }
+  ]
+}

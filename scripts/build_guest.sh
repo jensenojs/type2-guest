@@ -18,7 +18,8 @@ hint() {
     cat <<'EOF'
 agent_hint=problem=Build one declared Type-2 guest file graph without reading a host seed, previous workspace, or network input.
 agent_hint=role=Consumes one explicit profile and its already-materialized component directories; emits bzImage, initrd.cpio.gz, and guest-build-manifest.json.
-agent_hint=profile=The profile selects exactly one workload. kimi-same-vm-paired and tiny-1234 must use distinct profile files and distinct OCI component identities.
+agent_hint=profile=The profile selects exactly one workload. kimi-same-vm-paired, tiny-1234, and fixed-1p5b-matched use distinct profiles and OCI component identities while sharing this assembler.
+agent_hint=runtime=The fixed-1p5b-matched guest contains no model or inference defaults; cxl-lab must mount a readonly model and a run-contract.json containing the exact workload and oracle identity.
 agent_hint=identity=The output manifest binds canonical profile SHA256, exact materialization input identities, initramfs file graph, kernel, shim, workload, and source commit.
 agent_hint=loader=Declared userland owns stable guest paths. Recursive ldd dependencies may only fill undeclared system-library paths; Debian usrmerge aliases are normalized to /lib/x86_64-linux-gnu and build-workspace paths are rejected.
 agent_hint=proves=Deterministic guest assembly only. It does not prove guest boot, CUDA, Type-2 compute, Kimi correctness, or TPS.

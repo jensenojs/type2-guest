@@ -12,6 +12,9 @@ build_guest.sh
   消费已materialize的formal kernel、guest shim、固定userland和单一tracked workload
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
+fixed-1p5b-matched profile
+  复用build/verify/publish入口组装固定1.5B guest机制；模型和推理参数只由cxl-lab运行时只读挂载与run-contract提供
+
 build_publish_guest.sh
   日常发布只组装一次，并用verify_guest.sh重新展开initrd、核对profile、输出hash和完整文件图后发布。
   同一输入连续构建两次的字节复现检查属于构建算法、排序、mtime、压缩器或toolchain变化时的按需诊断，

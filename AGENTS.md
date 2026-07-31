@@ -72,6 +72,8 @@ opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`d
 
 这个组合形状用于在完整Kimi之前重放共享CUDA初始化和基础计算边界。它不读取Kimi模型，也不证明模型解析、真实Kimi tensor placement、Kimi kernel集合、paired隔离或输出一致。输入计数必须来自exact ELF collector；workload不自行猜测或计算该值。对应run spec、verifier、result发布和正式任务入口由cxl-lab拥有。
 
+`manifests/fixed-1p5b-matched-profile.json`把固定1.5B的guest执行机制放入同一个可重建builder。artifact包含tracked workload、case control、llama和动态库，不包含模型、prompt、采样参数或stdout oracle。运行时由cxl-lab只读挂载`fixed-1p5b-model`，并在`paired-run/run-contract.json`中一次性提供模型文件名、prompt、`n_predict`、`ctx`、threads、GPU layers、temperature、seed和oracle identity。kernel cmdline只提供`cxl_fixed_binding`；cxl-lab从同一个run binding派生cmdline和QEMU case binding，workload从run contract读取并用该值建立case epoch。profile、artifact contract、builder、verifier和publisher继续使用现有component lifecycle。
+
 ## Correctness Boundary
 
 - source probe只证明仓库checkout与声明文件一致。

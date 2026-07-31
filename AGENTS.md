@@ -24,7 +24,7 @@ cxl-lab selects every input and executes the formal paired contract.
 
 本仓的输出是可以独立恢复的guest文件图。模型文件由运行任务挂载，组件CUDA执行由guest shim、QEMU和Concordia共同承担。
 
-项目目标、正确性阶梯和CNB/Kimi边界由`/home/jensen/Projects/cxl-memsim/AGENTS.md`定义。云端认证、registry和任务操作遵循`/home/jensen/Projects/cxl-cloud/AGENTS.md`。
+项目目标、正确性阶梯、CNB/Kimi边界、云端认证、registry和任务操作由`/home/jensen/Projects/cxl-cloud/AGENTS.md`定义。`/home/jensen/Projects/cxl-memsim/`只保存历史实验checkout与学习档案，不再作为活跃部署和运行合同的项目权威。
 
 ## 控制仓回链
 

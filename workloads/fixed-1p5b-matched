@@ -36,7 +36,7 @@ import sys
 from pathlib import PurePosixPath
 
 contract = json.load(open(sys.argv[1], encoding="utf-8"))
-expected = {"protocol_version", "model", "workload", "oracle"}
+expected = {"protocol_version", "model", "workload", "oracle", "data_route"}
 if set(contract) != expected:
     raise SystemExit("fixed 1.5B run contract has unexpected fields")
 if contract["protocol_version"] != 1:
@@ -74,13 +74,36 @@ if not isinstance(oracle["identity"], str) or not oracle["identity"]:
 if not isinstance(oracle["stdout_sha256"], str) or re.fullmatch(r"[0-9a-f]{64}", oracle["stdout_sha256"]) is None:
     raise SystemExit("oracle stdout_sha256 must be lowercase SHA256")
 
+data_route = contract["data_route"]
+if set(data_route) != {"htod"} or not isinstance(data_route["htod"], dict):
+    raise SystemExit("data_route must contain only htod")
+htod = data_route["htod"]
+mode = htod.get("mode")
+expected_htod = {"mode"} if mode == "disabled" else {
+    "mode", "minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"
+}
+if set(htod) != expected_htod or mode not in {"disabled", "cxlmem-bounded-prefix"}:
+    raise SystemExit("invalid HtoD data route")
+if mode != "disabled":
+    for key in ("minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"):
+        if not isinstance(htod[key], int) or isinstance(htod[key], bool) or htod[key] <= 0:
+            raise SystemExit(f"{key} must be a positive integer")
+    if htod["prefix_bytes_per_transfer"] > 64 * 1024 * 1024:
+        raise SystemExit("prefix_bytes_per_transfer exceeds the wire limit")
+    if htod["minimum_transfer_bytes"] < htod["prefix_bytes_per_transfer"]:
+        raise SystemExit("minimum_transfer_bytes must cover one prefix")
+
 values = [
     str(contract["protocol_version"]), model["filename"],
     workload["prompt"], str(workload["n_predict"]), str(workload["ctx"]),
     str(workload["threads"]), str(workload["n_gpu_layers"]),
     str(workload["temperature"]), str(workload["seed"]),
-    oracle["identity"], oracle["stdout_sha256"],
+    oracle["identity"], oracle["stdout_sha256"], mode,
 ]
+if mode != "disabled":
+    values.extend(str(htod[key]) for key in (
+        "minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"
+    ))
 open(sys.argv[2], "wb").write("\0".join(values).encode() + b"\0")
 PY
 then
@@ -88,12 +111,22 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 11 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 12 || ${#fields[@]} -eq 15 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} MODEL_FILENAME=${fields[1]} PROMPT=${fields[2]}
 readonly N_PREDICT=${fields[3]} CTX=${fields[4]} THREADS=${fields[5]}
 readonly N_GPU_LAYERS=${fields[6]} TEMPERATURE=${fields[7]} SEED=${fields[8]}
 readonly ORACLE_IDENTITY=${fields[9]} EXPECTED_STDOUT_SHA256=${fields[10]}
+readonly HTOD_ROUTE_MODE=${fields[11]}
+if [[ $HTOD_ROUTE_MODE == disabled ]]; then
+    [[ ${#fields[@]} -eq 12 ]] || die malformed-disabled-data-route
+    readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
+else
+    [[ ${#fields[@]} -eq 15 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[12]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[13]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[14]}
+fi
 readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
@@ -116,7 +149,16 @@ readonly CASE_EPOCH=${BASH_REMATCH[1]}
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
 set +e
-LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+env_args=(CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE")
+if [[ $HTOD_ROUTE_MODE != disabled ]]; then
+    env_args+=(
+        CXL_CUDA_HTOD_ROUTE_MIN_BYTES="$HTOD_ROUTE_MIN_BYTES"
+        CXL_CUDA_HTOD_ROUTE_PREFIX_BYTES="$HTOD_ROUTE_PREFIX_BYTES"
+        CXL_CUDA_HTOD_ROUTE_TOTAL_BYTES="$HTOD_ROUTE_TOTAL_BYTES"
+    )
+fi
+env "${env_args[@]}" \
+    LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
     "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
     -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
     >"$MODEL_STDOUT" 2>"$MODEL_STDERR"

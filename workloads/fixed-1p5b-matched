@@ -157,7 +157,6 @@ printf '%s\n' "$begin_ack"
 [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${CASE_NAME}\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
     die malformed-case-begin-ack
 readonly CASE_EPOCH=${BASH_REMATCH[1]}
-[[ ${BASH_REMATCH[2]} == "$BINDING" ]] || die case-begin-config-binding-mismatch
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
 set +e

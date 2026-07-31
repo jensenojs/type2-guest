@@ -244,6 +244,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("cxl-gpu-case end", workload)
         self.assertIn("config_binding=([1-9][0-9]*)", workload)
         self.assertNotIn("config_binding=${BINDING}", workload)
+        self.assertNotIn('BASH_REMATCH[2]} == "$BINDING"', workload)
         self.assertIn('KIMI_TPS_CASES="$case_name"', workload)
         self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
         self.assertIn('GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"', workload)

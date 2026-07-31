@@ -184,6 +184,25 @@ class ReproducibleGuestContract(unittest.TestCase):
         for forbidden in ("payload.ext4", "fixed_1p5b", "TYPE2_MODEL_RUN", "case ", "RUN_MODE"):
             self.assertNotIn(forbidden, init)
 
+    def test_fixed_profile_contains_direct_command_inputs(self):
+        profile = json.loads((ROOT / "manifests/fixed-1p5b-matched-profile.json").read_text())
+        self.assertTrue({
+            "/usr/bin/env",
+            "/usr/bin/ls",
+            "/usr/bin/mkdir",
+            "/usr/bin/mount",
+            "/usr/bin/sync",
+            "/usr/bin/uname",
+            "/usr/lib/x86_64-linux-gnu/libnccl.so.2",
+        }.issubset(profile["userland"]))
+
+    def test_fixed_workload_reports_process_output_before_case_end(self):
+        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        self.assertLess(
+            workload.index("=== TYPE2_MODEL_STDERR_BEGIN ==="),
+            workload.index("end_ack=$($CASE_CONTROL end"),
+        )
+
     def test_model_share_workload_uses_frozen_interface(self):
         workload = (ROOT / "workloads/model-share-probe").read_text()
         self.assertIn("trans=virtio,version=9p2000.L,cache=mmap,ro", workload)

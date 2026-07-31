@@ -84,13 +84,18 @@
   "userland": [
     "/bin/bash",
     "/usr/bin/cat",
+    "/usr/bin/env",
+    "/usr/bin/ls",
+    "/usr/bin/mkdir",
     "/usr/bin/mount",
     "/usr/bin/python3",
     "/usr/bin/rm",
     "/usr/bin/sync",
+    "/usr/bin/uname",
     "/usr/local/cuda/lib64/libcudart.so.12",
     "/usr/local/cuda/lib64/libcublas.so.12",
-    "/usr/local/cuda/lib64/libcublasLt.so.12"
+    "/usr/local/cuda/lib64/libcublasLt.so.12",
+    "/usr/lib/x86_64-linux-gnu/libnccl.so.2"
   ],
   "outputs": [
     {

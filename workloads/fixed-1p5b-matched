@@ -165,15 +165,6 @@ env "${env_args[@]}" \
 run_rc=$?
 set -e
 
-set +e
-end_ack=$($CASE_CONTROL end --epoch "$CASE_EPOCH" --application-exit "$run_rc" --binding "$BINDING")
-end_rc=$?
-set -e
-printf '%s\n' "$end_ack"
-[[ $end_rc -eq 0 ]] || die "case-end-failed:$end_rc"
-[[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${CASE_EPOCH}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${run_rc}\ binding=${BINDING}$ ]] ||
-    die malformed-case-end-ack
-
 printf '%s\n' '=== TYPE2_MODEL_STDOUT_BEGIN ==='
 cat "$MODEL_STDOUT"
 printf '%s\n' '=== TYPE2_MODEL_STDOUT_END ==='
@@ -183,6 +174,15 @@ printf '%s\n' '=== TYPE2_MODEL_STDERR_END ==='
 printf '=== TYPE2_MODEL_RUN_RC=%s ===\n' "$run_rc"
 printf '=== TYPE2_MODEL_ORACLE identity=%s stdout_sha256=%s ===\n' \
     "$ORACLE_IDENTITY" "$EXPECTED_STDOUT_SHA256"
+
+set +e
+end_ack=$($CASE_CONTROL end --epoch "$CASE_EPOCH" --application-exit "$run_rc" --binding "$BINDING")
+end_rc=$?
+set -e
+printf '%s\n' "$end_ack"
+[[ $end_rc -eq 0 ]] || die "case-end-failed:$end_rc"
+[[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=${PROTOCOL}\ epoch=${CASE_EPOCH}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${run_rc}\ binding=${BINDING}$ ]] ||
+    die malformed-case-end-ack
 
 [[ $run_rc -eq 0 ]] || die "model-process-exit:$run_rc"
 printf '%s\n' '=== TYPE2_MODEL_1P5B_SMOKE_PASS ==='

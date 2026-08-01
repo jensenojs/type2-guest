@@ -180,11 +180,12 @@ if [[ $CXL_RESOURCES == 1 ]]; then
     readonly CXLAGENT_COMPONENT=$CXLAGENT_ROOT/manifest/component.json
     readonly CXLAGENT_HASHES=$CXLAGENT_ROOT/manifest/files.sha256
     [[ -f $CXLAGENT_COMPONENT && -f $CXLAGENT_HASHES ]] || die missing-cxlagent-component-identity
-    mapfile -t cxlagent_identity < <(python3 - "$CXLAGENT_ROOT" "$CXLAGENT_COMPONENT" "$CXLAGENT_HASHES" <<'PY'
+    readonly CXLAGENT_IDENTITY=/tmp/cxlagent-identity
+    python3 - "$CXLAGENT_ROOT" "$CXLAGENT_COMPONENT" "$CXLAGENT_HASHES" "$CXLAGENT_IDENTITY" <<'PY'
 import hashlib, json, re, sys
 from pathlib import Path
 
-root, component_path, hashes_path = map(Path, sys.argv[1:])
+root, component_path, hashes_path, output_path = map(Path, sys.argv[1:])
 listed = set()
 for line in hashes_path.read_text(encoding="utf-8").splitlines():
     digest, separator, raw_path = line.partition("  ")
@@ -213,10 +214,12 @@ if set(value["tool"]) != {"path", "sha256"} or value["tool"]["path"] != "cxlagen
     raise SystemExit("invalid CXLAgent tool identity")
 if re.fullmatch(r"[0-9a-f]{64}", value["tool"]["sha256"]) is None:
     raise SystemExit("invalid CXLAgent tool SHA256")
-print(value["source_commit"])
-print(value["tool"]["sha256"])
+output_path.write_bytes(
+    value["source_commit"].encode() + b"\0" + value["tool"]["sha256"].encode() + b"\0"
+)
 PY
-    ) || die invalid-cxlagent-component-identity
+    mapfile -d '' -t cxlagent_identity <"$CXLAGENT_IDENTITY" || die invalid-cxlagent-component-identity
+    rm -f "$CXLAGENT_IDENTITY"
     [[ ${#cxlagent_identity[@]} -eq 2 ]] || die incomplete-cxlagent-component-identity
     guest_boot_id=$(cat /proc/sys/kernel/random/boot_id) || die unavailable-guest-boot-id
     readonly CXL_RESOURCE_DIR=$RUN_MOUNT/observations/cxlagent-resources

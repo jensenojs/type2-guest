@@ -38,6 +38,14 @@
         "source": "llama-cpp/bin/libllama.so.0",
         "install_path": "opt/llama/bin/libllama.so.0"
       }
+    ],
+    "component_trees": [
+      {
+        "source": "cxlagent",
+        "install_path": "opt/cxlagent",
+        "package_manifest": "cxlagent-package-manifest.json",
+        "component": "cxlagent"
+      }
     ]
   },
   "inputs": {
@@ -69,7 +77,7 @@
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "673905a1d2b5bd345fbf752bd6719464f9a14eee",
+      "control_commit": "f3649c35218e21b97a9747a6899e10c9529966d8",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
         "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
@@ -94,8 +102,7 @@
     "/usr/bin/uname",
     "/usr/local/cuda/lib64/libcudart.so.12",
     "/usr/local/cuda/lib64/libcublas.so.12",
-    "/usr/local/cuda/lib64/libcublasLt.so.12",
-    "/usr/lib/x86_64-linux-gnu/libnccl.so.2"
+    "/usr/local/cuda/lib64/libcublasLt.so.12"
   ],
   "outputs": [
     {

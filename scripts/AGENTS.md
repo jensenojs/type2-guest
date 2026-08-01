@@ -13,7 +13,7 @@ build_guest.sh
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
 fixed-1p5b-matched profile
-  复用build/verify/publish入口组装固定1.5B guest机制；模型和推理参数只由cxl-lab运行时只读挂载与run-contract提供
+  复用build/verify/publish入口组装固定1.5B guest机制；模型、推理参数和guest_process_maps observation只由cxl-lab运行时只读挂载与run-contract提供
 
 build_publish_guest.sh
   日常发布只组装一次，并用verify_guest.sh重新展开initrd、核对profile、输出hash和完整文件图后发布。

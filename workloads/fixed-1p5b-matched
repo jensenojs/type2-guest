@@ -6,6 +6,7 @@ readonly CONTRACT=$RUN_MOUNT/run-contract.json
 readonly CONTRACT_FIELDS=/tmp/fixed-1p5b-contract-fields
 readonly CASE_CONTROL=/bin/cxl-gpu-case
 readonly RUNNER=/opt/llama/bin/llama-completion
+readonly CXLAGENT_ROOT=/opt/cxlagent
 
 finish() {
     local rc=$1
@@ -34,11 +35,18 @@ import sys
 from pathlib import PurePosixPath
 
 contract = json.load(open(sys.argv[1], encoding="utf-8"))
-expected = {"protocol_version", "model", "case", "workload", "oracle", "data_route"}
+expected = {"protocol_version", "identity", "model", "case", "workload", "oracle", "data_route", "observation"}
 if set(contract) != expected:
     raise SystemExit("fixed 1.5B run contract has unexpected fields")
 if contract["protocol_version"] != 1:
     raise SystemExit("unsupported fixed 1.5B run contract protocol")
+identity = contract["identity"]
+if set(identity) != {"run_instance_id", "run_binding"}:
+    raise SystemExit("identity must contain run_instance_id and run_binding")
+if not isinstance(identity["run_instance_id"], str) or re.fullmatch(r"[A-Za-z0-9_.-]+", identity["run_instance_id"]) is None:
+    raise SystemExit("invalid run_instance_id")
+if not isinstance(identity["run_binding"], int) or isinstance(identity["run_binding"], bool) or identity["run_binding"] <= 0:
+    raise SystemExit("invalid run_binding")
 model = contract["model"]
 model_keys = {"filename", "transport", "tag", "guest_mount", "read_only"}
 if set(model) != model_keys or not isinstance(model["filename"], str):
@@ -101,11 +109,21 @@ if mode != "disabled":
     if htod["minimum_transfer_bytes"] < htod["prefix_bytes_per_transfer"]:
         raise SystemExit("minimum_transfer_bytes must cover one prefix")
 
+observation = contract["observation"]
+if set(observation) != {"cxl_resources", "guest_cuda_calls", "guest_process_maps"}:
+    raise SystemExit("observation must contain cxl_resources, guest_cuda_calls and guest_process_maps")
+if not all(isinstance(observation[key], bool) for key in observation):
+    raise SystemExit("observation fields must be boolean")
+
 values = [
-    str(contract["protocol_version"]), model["filename"], model["guest_mount"], model["tag"], contract["case"],
+    str(contract["protocol_version"]), identity["run_instance_id"], str(identity["run_binding"]),
+    model["filename"], model["guest_mount"], model["tag"], contract["case"],
     workload["prompt"], str(workload["n_predict"]), str(workload["ctx"]),
     str(workload["threads"]), str(workload["n_gpu_layers"]),
     str(workload["temperature"]), str(workload["seed"]),
+    "1" if observation["guest_process_maps"] else "0",
+    "1" if observation["guest_cuda_calls"] else "0",
+    "1" if observation["cxl_resources"] else "0",
     oracle["identity"], oracle["stdout_sha256"], mode,
 ]
 if mode != "disabled":
@@ -119,23 +137,28 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 15 || ${#fields[@]} -eq 18 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 20 || ${#fields[@]} -eq 23 ]] || die malformed-run-contract-projection
 
-readonly PROTOCOL=${fields[0]} MODEL_FILENAME=${fields[1]} MODEL_MOUNT=${fields[2]}
-readonly MODEL_TAG=${fields[3]} CASE_NAME=${fields[4]} PROMPT=${fields[5]}
-readonly N_PREDICT=${fields[6]} CTX=${fields[7]} THREADS=${fields[8]}
-readonly N_GPU_LAYERS=${fields[9]} TEMPERATURE=${fields[10]} SEED=${fields[11]}
-readonly ORACLE_IDENTITY=${fields[12]} EXPECTED_STDOUT_SHA256=${fields[13]}
-readonly HTOD_ROUTE_MODE=${fields[14]}
+readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
+readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
+readonly MODEL_TAG=${fields[5]} CASE_NAME=${fields[6]} PROMPT=${fields[7]}
+readonly N_PREDICT=${fields[8]} CTX=${fields[9]} THREADS=${fields[10]}
+readonly N_GPU_LAYERS=${fields[11]} TEMPERATURE=${fields[12]} SEED=${fields[13]}
+readonly GUEST_PROCESS_MAPS=${fields[14]} GUEST_CUDA_CALLS=${fields[15]} CXL_RESOURCES=${fields[16]}
+readonly ORACLE_IDENTITY=${fields[17]} EXPECTED_STDOUT_SHA256=${fields[18]}
+readonly HTOD_ROUTE_MODE=${fields[19]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 15 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 20 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
 else
-    [[ ${#fields[@]} -eq 18 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[15]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[16]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[17]}
+    [[ ${#fields[@]} -eq 23 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[20]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[21]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[22]}
 fi
+[[ $GUEST_PROCESS_MAPS == 0 || $GUEST_PROCESS_MAPS == 1 ]] || die invalid-guest-process-maps-policy
+[[ $GUEST_CUDA_CALLS == 0 || $GUEST_CUDA_CALLS == 1 ]] || die invalid-guest-cuda-calls-policy
+[[ $CXL_RESOURCES == 0 || $CXL_RESOURCES == 1 ]] || die invalid-cxl-resources-policy
 readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
@@ -151,6 +174,40 @@ for parameter in $(cat /proc/cmdline); do
 done
 [[ $BINDING =~ ^[1-9][0-9]*$ ]] || die missing-or-invalid-cxl-fixed-binding
 readonly BINDING
+[[ $BINDING == "$CONTRACT_BINDING" ]] || die run-binding-contract-cmdline-mismatch
+
+if [[ $CXL_RESOURCES == 1 ]]; then
+    readonly CXLAGENT_COMPONENT=$CXLAGENT_ROOT/manifest/component.json
+    readonly CXLAGENT_HASHES=$CXLAGENT_ROOT/manifest/files.sha256
+    [[ -f $CXLAGENT_COMPONENT && -f $CXLAGENT_HASHES ]] || die missing-cxlagent-component-identity
+    (cd "$CXLAGENT_ROOT" && sha256sum --check manifest/files.sha256) || die invalid-cxlagent-component-files
+    mapfile -t cxlagent_identity < <(python3 - "$CXLAGENT_COMPONENT" <<'PY'
+import json, re, sys
+value = json.load(open(sys.argv[1], encoding="utf-8"))
+if set(value) != {"schema", "component", "source_commit", "tool"}:
+    raise SystemExit("invalid CXLAgent component fields")
+if value["schema"] != "cxlagent.component/v1" or value["component"] != "cxlagent":
+    raise SystemExit("invalid CXLAgent component identity")
+if re.fullmatch(r"[0-9a-f]{40}", value["source_commit"]) is None:
+    raise SystemExit("invalid CXLAgent source commit")
+if set(value["tool"]) != {"path", "sha256"} or value["tool"]["path"] != "cxlagent/cli.py":
+    raise SystemExit("invalid CXLAgent tool identity")
+if re.fullmatch(r"[0-9a-f]{64}", value["tool"]["sha256"]) is None:
+    raise SystemExit("invalid CXLAgent tool SHA256")
+print(value["source_commit"])
+print(value["tool"]["sha256"])
+PY
+    ) || die invalid-cxlagent-component-identity
+    [[ ${#cxlagent_identity[@]} -eq 2 ]] || die incomplete-cxlagent-component-identity
+    guest_boot_id=$(cat /proc/sys/kernel/random/boot_id) || die unavailable-guest-boot-id
+    readonly CXL_RESOURCE_DIR=$RUN_MOUNT/observations/cxlagent-resources
+    PYTHONPATH="$CXLAGENT_ROOT" python3 -m cxlagent.cli resources \
+        --run-instance-id "$RUN_INSTANCE_ID" --run-binding "$BINDING" \
+        --guest-boot-id "$guest_boot_id" --source-commit "${cxlagent_identity[0]}" \
+        --tool-sha256 "${cxlagent_identity[1]}" --output "$CXL_RESOURCE_DIR" || \
+        die cxlagent-resource-producer-failed
+    printf '=== TYPE2_CXL_RESOURCES status=published path=observations/cxlagent-resources guest_boot_id=%s ===\n' "$guest_boot_id"
+fi
 
 begin_ack=$($CASE_CONTROL begin --case "$CASE_NAME" --binding "$BINDING")
 printf '%s\n' "$begin_ack"
@@ -159,8 +216,22 @@ printf '%s\n' "$begin_ack"
 readonly CASE_EPOCH=${BASH_REMATCH[1]}
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
+guest_process_maps_status=not-requested
+guest_process_maps_reason=
+guest_process_maps_path=
+guest_process_maps_meta=
+if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+    guest_process_maps_status=unavailable
+    guest_process_maps_reason=runner-pid-not-captured
+    guest_process_maps_dir=$RUN_MOUNT/observations/guest-process
+    mkdir -p "$guest_process_maps_dir"
+fi
 set +e
 env_args=(CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE")
+readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
+if [[ $GUEST_CUDA_CALLS == 1 ]]; then
+    env_args+=(CXL_CUDA_OBSERVATION_LOG="$CUDA_OBSERVATION_LOG")
+fi
 if [[ $HTOD_ROUTE_MODE != disabled ]]; then
     env_args+=(
         CXL_CUDA_HTOD_ROUTE_MIN_BYTES="$HTOD_ROUTE_MIN_BYTES"
@@ -168,19 +239,108 @@ if [[ $HTOD_ROUTE_MODE != disabled ]]; then
         CXL_CUDA_HTOD_ROUTE_TOTAL_BYTES="$HTOD_ROUTE_TOTAL_BYTES"
     )
 fi
-env "${env_args[@]}" \
-    LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-    "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
-    -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
-    >"$MODEL_STDOUT" 2>"$MODEL_STDERR"
-run_rc=$?
+if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+    env "${env_args[@]}" \
+        LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+        "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
+        -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
+        >"$MODEL_STDOUT" 2>"$MODEL_STDERR" &
+    runner_pid=$!
+    maps_file=$guest_process_maps_dir/llama-$runner_pid.maps
+    if [[ -r /proc/$runner_pid/maps && -e /proc/$runner_pid/exe ]]; then
+        if cat "/proc/$runner_pid/maps" >"$maps_file"; then
+            if python3 - "$runner_pid" "/proc/$runner_pid/exe" "$maps_file" "$guest_process_maps_dir/llama-$runner_pid.json" <<'PY'
+import hashlib
+import json
+import os
+import sys
+import time
+
+pid, exe_link, maps_path, metadata_path = sys.argv[1:]
+exe_path = os.path.realpath(exe_link)
+if not os.path.isfile(exe_path):
+    raise SystemExit("resolved executable is not a regular file")
+maps_text = ""
+for _ in range(500):
+    try:
+        maps_text = open(f"/proc/{pid}/maps", encoding="utf-8").read()
+    except OSError:
+        maps_text = ""
+    if ("/opt/llama/bin/libllama.so.0" in maps_text
+            and "/opt/llama/bin/libggml-cuda.so.0" in maps_text
+            and "/lib/libcuda.so.1" in maps_text):
+        break
+    time.sleep(0.01)
+if not maps_text:
+    raise SystemExit("guest maps disappeared before capture")
+with open(maps_path, "w", encoding="utf-8") as stream:
+    stream.write(maps_text)
+digest = hashlib.sha256()
+with open(exe_path, "rb") as stream:
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
+metadata = {
+    "producer": "guest-process-maps",
+    "status": "available",
+    "pid": int(pid),
+    "exe": {
+        "proc_path": exe_link,
+        "guest_path": exe_path,
+        "sha256": digest.hexdigest(),
+        "size": os.stat(exe_path).st_size,
+    },
+    "maps": {
+        "file": os.path.basename(maps_path),
+        "size": os.stat(maps_path).st_size,
+        "sha256": hashlib.sha256(open(maps_path, "rb").read()).hexdigest(),
+    },
+}
+with open(metadata_path, "w", encoding="utf-8") as stream:
+    json.dump(metadata, stream, indent=2, sort_keys=True)
+    stream.write("\n")
+PY
+            then
+                guest_process_maps_status=available
+                guest_process_maps_reason=
+                guest_process_maps_path=$maps_file
+                guest_process_maps_meta=$guest_process_maps_dir/llama-$runner_pid.json
+            else
+                guest_process_maps_reason=metadata-write-failed
+            fi
+        else
+            guest_process_maps_reason=maps-read-failed
+        fi
+    fi
+    wait "$runner_pid"
+    run_rc=$?
+else
+    env "${env_args[@]}" \
+        LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+        "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
+        -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
+        >"$MODEL_STDOUT" 2>"$MODEL_STDERR"
+    run_rc=$?
+fi
 set -e
+
+if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+    printf '=== TYPE2_GUEST_PROCESS_MAPS status=%s pid=%s maps=%s metadata=%s reason=%s ===\n' \
+        "$guest_process_maps_status" "${runner_pid:-unavailable}" \
+        "${guest_process_maps_path:-unavailable}" "${guest_process_maps_meta:-unavailable}" \
+        "${guest_process_maps_reason:-none}"
+fi
 
 printf '%s\n' '=== TYPE2_MODEL_STDOUT_BEGIN ==='
 cat "$MODEL_STDOUT"
 printf '%s\n' '=== TYPE2_MODEL_STDOUT_END ==='
 printf '%s\n' '=== TYPE2_MODEL_STDERR_BEGIN ==='
 cat "$MODEL_STDERR"
+if [[ $GUEST_CUDA_CALLS == 1 ]]; then
+    [[ -f $CUDA_OBSERVATION_LOG ]] || die missing-guest-cuda-observation-log
+    mkdir -p "$RUN_MOUNT/observations"
+    cat "$CUDA_OBSERVATION_LOG" >"$RUN_MOUNT/observations/guest-cuda-calls.log"
+    printf '[CXL-CUDA] guest_observation_published path=observations/guest-cuda-calls.log\n'
+fi
 printf '%s\n' '=== TYPE2_MODEL_STDERR_END ==='
 printf '=== TYPE2_MODEL_RUN_RC=%s ===\n' "$run_rc"
 printf '=== TYPE2_MODEL_ORACLE identity=%s stdout_sha256=%s ===\n' \
@@ -196,6 +356,9 @@ printf '%s\n' "$end_ack"
     die malformed-case-end-ack
 
 [[ $run_rc -eq 0 ]] || die "model-process-exit:$run_rc"
+if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+    [[ $guest_process_maps_status == available ]] || die "guest-process-maps-$guest_process_maps_reason"
+fi
 printf '%s\n' '=== TYPE2_MODEL_1P5B_SMOKE_PASS ==='
 printf '%s\n' 'fixed_1p5b_matched=pass'
 finish 0

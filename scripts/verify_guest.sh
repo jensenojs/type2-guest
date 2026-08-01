@@ -111,6 +111,13 @@ for item in workload.get("local_files", []):
 for item in workload.get("files", []):
     if not (tree/item["install_path"]).is_file():
         raise SystemExit(f"declared workload file is missing from initramfs: {item['install_path']}")
+for item in workload.get("component_trees", []):
+    installed=tree/item["install_path"]
+    if not installed.is_dir():
+        raise SystemExit(f"declared component tree is missing from initramfs: {item['install_path']}")
+    recorded=[entry for entry in manifest.get("component_trees",[]) if entry.get("component")==item["component"]]
+    if len(recorded)!=1 or recorded[0].get("install_path")!=item["install_path"] or recorded[0].get("package_manifest")!=item["package_manifest"]:
+        raise SystemExit(f"component tree identity is missing from build manifest: {item['component']}")
 trigger=workload.get("ggml_flash_attn_ext_trigger")
 if trigger is not None and not (tree/trigger["install_path"]).is_file():
     raise SystemExit("declared GGML flash-attention trigger is missing from initramfs")

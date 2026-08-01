@@ -293,6 +293,44 @@ for source in sources[:-1]:
 for source in workload_sources:
     install_dependencies(source)
 
+component_trees=[]
+for item in workload.get("component_trees", []):
+    if set(item) != {"source", "install_path", "package_manifest", "component"}:
+        raise SystemExit("component tree must contain source, install_path, package_manifest and component")
+    source=inputs/item["source"]
+    destination=tree/item["install_path"]
+    package_manifest_path=inputs/item["package_manifest"]
+    if source.is_symlink() or not source.is_dir() or not package_manifest_path.is_file():
+        raise SystemExit(f"missing materialized component tree: {item['source']}")
+    package=json.load(open(package_manifest_path))
+    if package.get("schema_version") != 1 or package.get("component") != item["component"]:
+        raise SystemExit(f"component package identity mismatch: {item['component']}")
+    files=package.get("files")
+    if not isinstance(files,list) or not files:
+        raise SystemExit(f"component package has no files: {item['component']}")
+    expected=set()
+    for fact in files:
+        if fact.get("type") != "file" or set(fact) != {"path","type","mode","size","sha256"}:
+            raise SystemExit(f"unsupported component package file fact: {item['component']}")
+        relative=Path(fact["path"])
+        if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+            raise SystemExit(f"invalid component package path: {fact['path']}")
+        if relative.as_posix() in expected:
+            raise SystemExit(f"duplicate component package path: {fact['path']}")
+        expected.add(relative.as_posix())
+        path=source/relative
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != fact["size"]:
+            raise SystemExit(f"component package file differs: {path}")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != fact["sha256"]:
+            raise SystemExit(f"component package SHA256 differs: {path}")
+        target=destination/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(path,target)
+        target.chmod(int(fact["mode"],8))
+    actual={path.relative_to(source).as_posix() for path in source.rglob("*") if path.is_file() and not path.is_symlink()}
+    if actual != expected:
+        raise SystemExit(f"component package file set differs: {item['component']}")
+
 # These binaries have stable guest paths created by the shell; their dependency
 # closure still retains the toolchain absolute paths.
 install_dependencies(shim)
@@ -354,6 +392,15 @@ manifest={
     "source_commit":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
     "profile_sha256":hashlib.sha256(canonical).hexdigest(),
     "workload":profile["workload"],
+    "component_trees":[
+        {
+            "component":item["component"],
+            "install_path":item["install_path"],
+            "package_manifest":item["package_manifest"],
+            "package_manifest_sha256":sha(Path(os.environ["INPUTS_PATH"]).parent/item["package_manifest"]),
+        }
+        for item in profile["workload"].get("component_trees",[])
+    ],
     "materialization":json.load(open(os.environ["INPUTS_PATH"])),
     "initramfs_files":files,
     "outputs":{

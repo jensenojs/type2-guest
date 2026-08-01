@@ -193,8 +193,8 @@ class ReproducibleGuestContract(unittest.TestCase):
             "/usr/bin/mount",
             "/usr/bin/sync",
             "/usr/bin/uname",
-            "/usr/lib/x86_64-linux-gnu/libnccl.so.2",
         }.issubset(profile["userland"]))
+        self.assertNotIn("/usr/lib/x86_64-linux-gnu/libnccl.so.2", profile["userland"])
 
     def test_fixed_workload_reports_process_output_before_case_end(self):
         workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
@@ -202,6 +202,56 @@ class ReproducibleGuestContract(unittest.TestCase):
             workload.index("=== TYPE2_MODEL_STDERR_BEGIN ==="),
             workload.index("end_ack=$($CASE_CONTROL end"),
         )
+
+    def test_fixed_workload_maps_observation_is_independent_and_before_wait(self):
+        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        self.assertIn('observation["guest_process_maps"]', workload)
+        self.assertIn("/proc/$runner_pid/maps", workload)
+        self.assertIn("/proc/$runner_pid/exe", workload)
+        self.assertIn("guest-process-maps", workload)
+        self.assertLess(workload.index('cat "/proc/$runner_pid/maps"'), workload.index('wait "$runner_pid"'))
+        self.assertNotIn("QEMU_PROFILE", workload)
+
+    def test_fixed_workload_captures_boot_scoped_cxl_resources_before_case(self):
+        profile = json.loads((ROOT / "manifests/fixed-1p5b-matched-profile.json").read_text())
+        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        self.assertEqual(
+            profile["workload"]["component_trees"],
+            [{
+                "source": "cxlagent",
+                "install_path": "opt/cxlagent",
+                "package_manifest": "cxlagent-package-manifest.json",
+                "component": "cxlagent",
+            }],
+        )
+        self.assertIn('observation["cxl_resources"]', workload)
+        self.assertIn("/proc/sys/kernel/random/boot_id", workload)
+        self.assertIn("python3 -m cxlagent.cli resources", workload)
+        self.assertIn("--run-instance-id", workload)
+        self.assertIn("--run-binding", workload)
+        self.assertIn("manifest/files.sha256", workload)
+        self.assertLess(
+            workload.index("python3 -m cxlagent.cli resources"),
+            workload.index('$CASE_CONTROL begin --case'),
+        )
+        self.assertNotIn("mapping_generation", workload)
+
+    def test_fixed_contract_uses_component_owned_exact_local_entrypoint(self):
+        contract = json.loads(
+            (ROOT / "manifests/type2-fixed-1p5b-guest-artifact-contract.json").read_text()
+        )
+        self.assertEqual(
+            contract["development_execution"],
+            {
+                "entrypoint": "scripts/run_local_component.sh",
+                "profile": "manifests/fixed-1p5b-matched-profile.json",
+                "inputs": ["materialized"],
+                "output_manifest": "outputs/guest/guest-build-manifest.json",
+            },
+        )
+        entrypoint = (ROOT / contract["development_execution"]["entrypoint"]).read_text()
+        self.assertIn('build_guest.sh" --profile', entrypoint)
+        self.assertIn('verify_guest.sh" --profile', entrypoint)
 
     def test_model_share_workload_uses_frozen_interface(self):
         workload = (ROOT / "workloads/model-share-probe").read_text()
@@ -250,6 +300,10 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"', workload)
         self.assertIn('"1" if o["first_token_numeric"] else "0"', workload)
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
+
+    def test_fixed_workload_maps_wait_for_the_type2_cuda_producer(self):
+        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        self.assertIn('and "/lib/libcuda.so.1" in maps_text', workload)
 
     def test_paired_workload_emits_runner_failure_logs_before_case_end(self):
         workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()

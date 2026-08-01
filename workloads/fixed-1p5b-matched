@@ -253,6 +253,7 @@ env_args=(CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE")
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
 if [[ $GUEST_CUDA_CALLS == 1 ]]; then
     env_args+=(CXL_CUDA_OBSERVATION_LOG="$CUDA_OBSERVATION_LOG")
+    env_args+=(GGML_EXPERT_OBSERVATION=1)
 fi
 if [[ $HTOD_ROUTE_MODE != disabled ]]; then
     env_args+=(

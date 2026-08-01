@@ -230,6 +230,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("--run-instance-id", workload)
         self.assertIn("--run-binding", workload)
         self.assertIn("manifest/files.sha256", workload)
+        self.assertIn("hashlib.sha256(actual.read_bytes()).hexdigest()", workload)
+        self.assertNotIn("sha256sum --check", workload)
         self.assertLess(
             workload.index("python3 -m cxlagent.cli resources"),
             workload.index('$CASE_CONTROL begin --case'),

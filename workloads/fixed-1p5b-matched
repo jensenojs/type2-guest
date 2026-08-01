@@ -180,10 +180,29 @@ if [[ $CXL_RESOURCES == 1 ]]; then
     readonly CXLAGENT_COMPONENT=$CXLAGENT_ROOT/manifest/component.json
     readonly CXLAGENT_HASHES=$CXLAGENT_ROOT/manifest/files.sha256
     [[ -f $CXLAGENT_COMPONENT && -f $CXLAGENT_HASHES ]] || die missing-cxlagent-component-identity
-    (cd "$CXLAGENT_ROOT" && sha256sum --check manifest/files.sha256) || die invalid-cxlagent-component-files
-    mapfile -t cxlagent_identity < <(python3 - "$CXLAGENT_COMPONENT" <<'PY'
-import json, re, sys
-value = json.load(open(sys.argv[1], encoding="utf-8"))
+    mapfile -t cxlagent_identity < <(python3 - "$CXLAGENT_ROOT" "$CXLAGENT_COMPONENT" "$CXLAGENT_HASHES" <<'PY'
+import hashlib, json, re, sys
+from pathlib import Path
+
+root, component_path, hashes_path = map(Path, sys.argv[1:])
+listed = set()
+for line in hashes_path.read_text(encoding="utf-8").splitlines():
+    digest, separator, raw_path = line.partition("  ")
+    path = Path(raw_path)
+    if not separator or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+        raise SystemExit("invalid CXLAgent file hash line")
+    if path.is_absolute() or any(part in {"", ".", ".."} for part in path.parts):
+        raise SystemExit("invalid CXLAgent file path")
+    if path.as_posix() in listed:
+        raise SystemExit("duplicate CXLAgent file path")
+    listed.add(path.as_posix())
+    actual = root / path
+    if not actual.is_file() or actual.is_symlink():
+        raise SystemExit("missing CXLAgent component file")
+    if hashlib.sha256(actual.read_bytes()).hexdigest() != digest:
+        raise SystemExit("CXLAgent component file hash mismatch")
+
+value = json.load(open(component_path, encoding="utf-8"))
 if set(value) != {"schema", "component", "source_commit", "tool"}:
     raise SystemExit("invalid CXLAgent component fields")
 if value["schema"] != "cxlagent.component/v1" or value["component"] != "cxlagent":

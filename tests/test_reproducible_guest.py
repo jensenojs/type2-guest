@@ -247,13 +247,15 @@ class ReproducibleGuestContract(unittest.TestCase):
             {
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/fixed-1p5b-matched-profile.json",
-                "inputs": ["materialized"],
+                "inputs": ["materialized", "cxlagent"],
                 "output_manifest": "component/outputs/guest/guest-build-manifest.json",
             },
         )
         entrypoint = (ROOT / contract["development_execution"]["entrypoint"]).read_text()
         self.assertIn('build_guest.sh" --profile', entrypoint)
         self.assertIn('verify_guest.sh" --profile', entrypoint)
+        self.assertIn('CXLAgent payload shape differs', entrypoint)
+        self.assertIn('cxlagent-package-manifest.json', entrypoint)
 
     def test_model_share_workload_uses_frozen_interface(self):
         workload = (ROOT / "workloads/model-share-probe").read_text()

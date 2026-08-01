@@ -7,35 +7,100 @@ die() {
 }
 
 usage() {
-    printf '%s\n' "usage: $0 --profile PROFILE --input materialized=PATH --execution-root DIR --cache-root DIR" >&2
+    printf '%s\n' "usage: $0 --profile PROFILE --input materialized=PATH --input cxlagent=PATH --execution-root DIR --cache-root DIR" >&2
 }
 
 profile=
 materialized=
+cxlagent=
 execution_root=
 cache_root=
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --profile) [[ $# -ge 2 ]] || die "--profile requires a path"; profile=$2; shift 2 ;;
         --input)
-            [[ $# -ge 2 ]] || die "--input requires materialized=PATH"
-            [[ $2 == materialized=* ]] || die "only the materialized input is supported"
-            materialized=${2#materialized=}; shift 2 ;;
+            [[ $# -ge 2 ]] || die "--input requires NAME=PATH"
+            case "$2" in
+                materialized=*) materialized=${2#materialized=} ;;
+                cxlagent=*) cxlagent=${2#cxlagent=} ;;
+                *) die "unsupported input: ${2%%=*}" ;;
+            esac
+            shift 2 ;;
         --execution-root) [[ $# -ge 2 ]] || die "--execution-root requires a path"; execution_root=$2; shift 2 ;;
         --cache-root) [[ $# -ge 2 ]] || die "--cache-root requires a path"; cache_root=$2; shift 2 ;;
         --help|-h) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
     esac
 done
-[[ -n $profile && -n $materialized && -n $execution_root && -n $cache_root ]] || { usage; die "all arguments are required"; }
+[[ -n $profile && -n $materialized && -n $cxlagent && -n $execution_root && -n $cache_root ]] || { usage; die "all arguments are required"; }
 [[ -f $profile ]] || die "missing profile: $profile"
 [[ -f $materialized/materialization.json ]] || die "missing materialization: $materialized/materialization.json"
+[[ -d $cxlagent ]] || die "missing CXLAgent payload: $cxlagent"
 [[ ! -e $execution_root ]] || die "execution root already exists: $execution_root"
 [[ -d $cache_root ]] || die "cache root is not a directory: $cache_root"
 
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly OUTPUT=$execution_root/outputs/guest
-mkdir -p "$execution_root/outputs"
-CCACHE_DIR=$cache_root bash "$ROOT/scripts/build_guest.sh" --profile "$profile" "$materialized" "$OUTPUT"
+readonly COMPOSED=$execution_root/inputs
+mkdir -p "$COMPOSED" "$execution_root/outputs"
+cp -a "$materialized/." "$COMPOSED/"
+python3 - "$cxlagent" "$COMPOSED" <<'PY'
+import hashlib
+import json
+import shutil
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1])
+destination = Path(sys.argv[2])
+expected = {
+    "cxlagent/__init__.py",
+    "cxlagent/capture.py",
+    "cxlagent/cli.py",
+    "cxlagent/evidence.py",
+    "manifest/component.json",
+    "manifest/files.sha256",
+}
+actual = {
+    path.relative_to(source).as_posix()
+    for path in source.rglob("*")
+    if path.is_file() and not path.is_symlink()
+}
+if actual != expected:
+    raise SystemExit(f"CXLAgent payload shape differs: {sorted(actual ^ expected)}")
+
+declared = {}
+for line in (source / "manifest/files.sha256").read_text().splitlines():
+    digest, relative = line.split("  ", 1)
+    declared[relative] = digest
+if set(declared) != expected - {"manifest/files.sha256"}:
+    raise SystemExit("CXLAgent files.sha256 shape differs")
+for relative, digest in declared.items():
+    if hashlib.sha256((source / relative).read_bytes()).hexdigest() != digest:
+        raise SystemExit(f"CXLAgent payload SHA256 differs: {relative}")
+
+component = json.loads((source / "manifest/component.json").read_text())
+if component.get("schema") != "cxlagent.component/v1" or component.get("component") != "cxlagent":
+    raise SystemExit("CXLAgent component identity differs")
+
+tree = destination / "cxlagent"
+shutil.copytree(source, tree)
+files = []
+for relative in sorted(expected):
+    path = source / relative
+    files.append({
+        "path": relative,
+        "type": "file",
+        "mode": f"{path.stat().st_mode & 0o777:04o}",
+        "size": path.stat().st_size,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    })
+(destination / "cxlagent-package-manifest.json").write_text(json.dumps({
+    "schema_version": 1,
+    "component": "cxlagent",
+    "files": files,
+}, indent=2, sort_keys=True) + "\n")
+PY
+CCACHE_DIR=$cache_root bash "$ROOT/scripts/build_guest.sh" --profile "$profile" "$COMPOSED" "$OUTPUT"
 bash "$ROOT/scripts/verify_guest.sh" --profile "$profile" "$OUTPUT" "$OUTPUT/guest-build-manifest.json"
 printf 'local_component=pass\noutput_manifest=%s\n' "$OUTPUT/guest-build-manifest.json"

@@ -8,7 +8,8 @@
     "entrypoint": "scripts/run_local_component.sh",
     "profile": "manifests/fixed-1p5b-matched-profile.json",
     "inputs": [
-      "materialized"
+      "materialized",
+      "cxlagent"
     ],
     "output_manifest": "component/outputs/guest/guest-build-manifest.json"
   },

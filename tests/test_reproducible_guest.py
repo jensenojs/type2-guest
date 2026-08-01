@@ -257,6 +257,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('CXLAgent payload shape differs', entrypoint)
         self.assertIn('cxlagent-package-manifest.json', entrypoint)
 
+    def test_materializer_can_reuse_a_verified_local_file_graph(self):
+        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
+        self.assertIn("--reuse-materialized", materialize)
+        self.assertIn("--reuse-sha256", materialize)
+        self.assertIn("reused materialization file graph SHA256 differs", materialize)
+        self.assertIn("reused materialization guest profile differs", materialize)
+        self.assertIn('item["artifact_file"] = merged[key]["artifact_file"]', materialize)
+
     def test_model_share_workload_uses_frozen_interface(self):
         workload = (ROOT / "workloads/model-share-probe").read_text()
         self.assertIn("trans=virtio,version=9p2000.L,cache=mmap,ro", workload)

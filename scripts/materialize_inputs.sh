@@ -7,6 +7,8 @@ container_runtime=docker
 profile=
 work_root=
 development_overrides=()
+reuse_materialized=
+reuse_sha256=
 
 die() {
     printf 'error: %s\n' "$*" >&2
@@ -32,7 +34,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --help|-h)
-            printf '%s\n' "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
+            printf '%s\n' "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--reuse-materialized PATH --reuse-sha256 SHA256] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
             exit 0 ;;
         --hint) hint; exit 0 ;;
         --profile)
@@ -47,6 +49,12 @@ while [[ $# -gt 0 ]]; do
         --development-override)
             [[ $# -ge 2 ]] || usage "--development-override requires INPUT:PATH=SOURCE"
             development_overrides+=("$2"); shift 2 ;;
+        --reuse-materialized)
+            [[ $# -ge 2 ]] || usage "--reuse-materialized requires a path"
+            reuse_materialized=$2; shift 2 ;;
+        --reuse-sha256)
+            [[ $# -ge 2 ]] || usage "--reuse-sha256 requires a digest"
+            reuse_sha256=$2; shift 2 ;;
         --) shift; break ;;
         -*) usage "unknown argument: $1" ;;
         *) break ;;
@@ -58,6 +66,9 @@ case "$container_runtime" in
 esac
 [[ -n $profile ]] || usage "--profile is required"
 [[ -n $work_root ]] || usage "--work-root is required"
+if [[ -z $reuse_materialized && -n $reuse_sha256 ]] || [[ -n $reuse_materialized && -z $reuse_sha256 ]]; then
+    usage "--reuse-materialized and --reuse-sha256 must be provided together"
+fi
 [[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
 readonly OUTPUT=$(realpath -m "$1")
 readonly PROFILE=$(realpath "$profile")
@@ -68,8 +79,10 @@ readonly WORK=$(realpath -m "$work_root")
 [[ -d $(dirname -- "$WORK") && ! -L $(dirname -- "$WORK") ]] || die "work root parent must be an existing real directory"
 case "$ROOT/" in "$WORK/"*) die "work root cannot contain the source repository" ;; esac
 [[ $WORK != "$ROOT" ]] || die "work root cannot equal the source repository"
-: "${CNB_TOKEN_USER_NAME:?CNB_TOKEN_USER_NAME is required}"
-: "${CNB_TOKEN:?CNB_TOKEN is required}"
+if [[ -z $reuse_materialized ]]; then
+    : "${CNB_TOKEN_USER_NAME:?CNB_TOKEN_USER_NAME is required}"
+    : "${CNB_TOKEN:?CNB_TOKEN is required}"
+fi
 
 for path in "$PROFILE" "$ASKPASS"; do
     [[ -f $path ]] || die "missing input: $path"
@@ -80,6 +93,42 @@ done
 
 mkdir -p "$WORK/sources" "$WORK/pulls" "$OUTPUT"
 
+if [[ -n $reuse_materialized ]]; then
+    reuse_materialized=$(realpath "$reuse_materialized")
+    [[ -d $reuse_materialized && ! -L $reuse_materialized ]] || die "reused materialization must be a real directory: $reuse_materialized"
+    [[ -f $reuse_materialized/materialization.json ]] || die "reused materialization has no materialization.json"
+    python3 - "$PROFILE" "$reuse_materialized" "$reuse_sha256" <<'PY'
+import hashlib, json, os, sys
+from pathlib import Path
+
+profile_path, root_value, expected = sys.argv[1:]
+root = Path(root_value)
+if len(expected) != 64 or any(character not in "0123456789abcdef" for character in expected):
+    raise SystemExit("reused materialization SHA256 must be lowercase hexadecimal")
+digest = hashlib.sha256()
+for path in sorted(candidate for candidate in root.rglob("*") if candidate.is_symlink() or candidate.is_file()):
+    relative = path.relative_to(root).as_posix()
+    if path.is_symlink():
+        target = os.readlink(path)
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root.resolve()) or not resolved.is_file():
+            raise SystemExit(f"reused materialization contains an escaping symlink: {relative}")
+        fact = {"path": relative, "type": "symlink", "target": target}
+    else:
+        data = path.read_bytes()
+        fact = {"path": relative, "type": "file", "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    digest.update((json.dumps(fact, sort_keys=True, separators=(",", ":")) + "\n").encode())
+if digest.hexdigest() != expected:
+    raise SystemExit("reused materialization file graph SHA256 differs")
+profile = json.load(open(profile_path))
+canonical = (json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n").encode()
+materialization = json.load(open(root / "materialization.json"))
+if materialization.get("guest_profile_sha256") != hashlib.sha256(canonical).hexdigest():
+    raise SystemExit("reused materialization guest profile differs")
+PY
+    cp -a "$reuse_materialized/." "$OUTPUT/"
+fi
+
 mapfile -t components < <(python3 - "$PROFILE" <<'PY'
 import json, sys
 p=json.load(open(sys.argv[1]))
@@ -89,6 +138,7 @@ for name in sorted(p["inputs"]):
 PY
 )
 
+if [[ -z $reuse_materialized ]]; then
 for row in "${components[@]}"; do
     IFS=$'\t' read -r name repository commit manifest_path <<<"$row"
     source_dir=${WORK}/sources/${name}
@@ -216,6 +266,7 @@ materialization["source_files"] = json.load(open(source_facts_path))
 open(materialization_path, "w").write(json.dumps(materialization, indent=2, sort_keys=True) + "\n")
 PY
 rm -f "$source_facts"
+fi
 
 override_facts=$OUTPUT/development-overrides.json
 printf '%s\n' '[]' > "$override_facts"
@@ -279,7 +330,16 @@ import json, sys
 
 materialization_path, facts_path = sys.argv[1:]
 materialization = json.load(open(materialization_path))
-materialization["development_overrides"] = json.load(open(facts_path))
+merged = {
+    (item["input"], item["path"]): item
+    for item in materialization.get("development_overrides", [])
+}
+for item in json.load(open(facts_path)):
+    key = (item["input"], item["path"])
+    if key in merged:
+        item["artifact_file"] = merged[key]["artifact_file"]
+    merged[key] = item
+materialization["development_overrides"] = [merged[key] for key in sorted(merged)]
 open(materialization_path, "w").write(json.dumps(materialization, indent=2, sort_keys=True) + "\n")
 PY
 rm -f "$override_facts"

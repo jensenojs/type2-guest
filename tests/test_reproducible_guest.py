@@ -246,7 +246,7 @@ class ReproducibleGuestContract(unittest.TestCase):
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/fixed-1p5b-matched-profile.json",
                 "inputs": ["materialized"],
-                "output_manifest": "outputs/guest/guest-build-manifest.json",
+                "output_manifest": "component/outputs/guest/guest-build-manifest.json",
             },
         )
         entrypoint = (ROOT / contract["development_execution"]["entrypoint"]).read_text()

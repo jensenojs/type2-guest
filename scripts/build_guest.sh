@@ -158,7 +158,7 @@ if [[ ${#ggml_trigger[@]} -gt 0 ]]; then
 fi
 
 python3 - "$PROFILE" "$SHIM" "$OUTPUT/guest-poweroff" "$TREE" "$INPUTS" "$ggml_trigger_binary" "$ggml_trigger_library_dir" "$ROOT" <<'PY'
-import json, os, re, shutil, stat, subprocess, sys
+import hashlib, json, os, re, shutil, stat, subprocess, sys
 from pathlib import Path
 
 profile=Path(sys.argv[1])

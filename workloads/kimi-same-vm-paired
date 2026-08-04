@@ -75,25 +75,29 @@ values=[
      "fit": b["fit"],
      "n_gpu_layers": b["n_gpu_layers"],
      "tensor_buffer_overrides": b["tensor_buffer_overrides"],
- }, separators=(",", ":")),"1" if o["first_token_numeric"] else "0",
+ }, separators=(",", ":")),str(b["cuda_selected_moe_cache_slots"]),
+ "1" if o["first_token_numeric"] else "0",
  "1" if c["logs"]["guest_cuda_calls"] else "0",*c["case_order"],
 ]
 open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 15 && ${#fields[@]} <= 16 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 16 && ${#fields[@]} <= 17 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
 readonly THREADS=${fields[6]} CTX_SIZE=${fields[7]} N_PREDICT=${fields[8]}
 readonly TEMP=${fields[9]} SEED=${fields[10]} TENSOR_PLACEMENT_JSON=${fields[11]}
-readonly FIRST_TOKEN_NUMERIC=${fields[12]}
-readonly DETAILED_LOGS=${fields[13]}
-CASE_ORDER=("${fields[@]:14}")
+readonly CUDA_SELECTED_MOE_CACHE_SLOTS=${fields[12]}
+readonly FIRST_TOKEN_NUMERIC=${fields[13]}
+readonly DETAILED_LOGS=${fields[14]}
+CASE_ORDER=("${fields[@]:15}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
+[[ $CUDA_SELECTED_MOE_CACHE_SLOTS =~ ^[0-9]+$ && $CUDA_SELECTED_MOE_CACHE_SLOTS -ge 8 ]] ||
+    die "invalid selected MoE cache capacity"
 [[ $FIRST_TOKEN_NUMERIC == 0 || $FIRST_TOKEN_NUMERIC == 1 ]] || die "invalid first-token numeric observer"
 [[ $DETAILED_LOGS == 0 || $DETAILED_LOGS == 1 ]] || die "invalid paired detailed-log policy"
 declare -A seen_cases=()
@@ -234,6 +238,7 @@ run_case() {
         LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
         "${cuda_observation_env[@]}" \
         LLAMA_PERF_EVENTS=1 GGML_EXPERT_OBSERVATION=1 GGML_TOKEN_OBSERVATION=1 \
+        GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$CUDA_SELECTED_MOE_CACHE_SLOTS" \
         GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC" GGML_OP_OFFLOAD_MIN_BATCH=1 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \

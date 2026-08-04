@@ -3,7 +3,7 @@
   "component": "type2-fixed-1p5b-guest",
   "source_repository": "https://cnb.cool/gevico.online/jensen/type2-guest.git",
   "artifact_repository": "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-fixed-1p5b-guest",
-  "toolchain_image": "docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:ec2050e6c8038093977867503255638c37fdeffb6e4dfbf24cbd95114a3676d0",
+  "toolchain_image": "docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:75ce78ba92bc5b62c15437d959223b962e659e95481bb7cca4d48fbc985def53",
   "development_execution": {
     "entrypoint": "scripts/run_local_component.sh",
     "profile": "manifests/fixed-1p5b-matched-profile.json",

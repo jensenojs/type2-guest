@@ -311,16 +311,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
         self.assertIn('GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"', workload)
         self.assertIn(
-            'GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$selected_moe_cache_slots"',
+            'cache_env=(GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS")',
             workload,
         )
         self.assertIn('str(b["concordia_cuda_selected_moe_cache_slots"])', workload)
-        self.assertIn('selected_moe_cache_slots=0', workload)
+        self.assertIn('local -a cache_env=() cuda_observation_env=()', workload)
+        self.assertIn('"${cache_env[@]}"', workload)
         self.assertIn('if [[ $case_name == concordia ]]; then', workload)
-        self.assertIn(
-            'selected_moe_cache_slots=$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS',
-            workload,
-        )
+        self.assertNotIn('GGML_CUDA_SELECTED_MOE_CACHE_SLOTS=0', workload)
         self.assertIn('"1" if o["first_token_numeric"] else "0"', workload)
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
 

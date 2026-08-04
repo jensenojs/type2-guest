@@ -201,10 +201,9 @@ run_case() {
     local case_dir=$RUN_MOUNT/cases/$case_name
     local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
     local audit_dir audit_local_dir audit_status
-    local selected_moe_cache_slots=0
-    local -a cuda_observation_env=()
+    local -a cache_env=() cuda_observation_env=()
     if [[ $case_name == concordia ]]; then
-        selected_moe_cache_slots=$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS
+        cache_env=(GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS")
     fi
     mkdir -p "$case_dir/logs"
     ACTIVE_CASE=$case_name
@@ -241,8 +240,8 @@ run_case() {
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
         LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
         "${cuda_observation_env[@]}" \
+        "${cache_env[@]}" \
         LLAMA_PERF_EVENTS=1 GGML_EXPERT_OBSERVATION=1 GGML_TOKEN_OBSERVATION=1 \
-        GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$selected_moe_cache_slots" \
         GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC" GGML_OP_OFFLOAD_MIN_BATCH=1 \
         BITNET_LLAMA_CLI="$RUNNER" \
         MODEL_DIR="$MODEL_MOUNT" MODEL_PREFIX="$MODEL_PREFIX" \

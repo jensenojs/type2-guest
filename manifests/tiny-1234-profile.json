@@ -31,6 +31,10 @@
         "install_path": "lib/libcublas_create_probe.so"
       },
       {
+        "source": "cxlmemsim/guest/libbatch_copy_probe.so",
+        "install_path": "lib/libbatch_copy_probe.so"
+      },
+      {
         "source": "llama-cpp/bin/libggml-base.so.0",
         "install_path": "opt/llama/bin/libggml-base.so.0"
       },

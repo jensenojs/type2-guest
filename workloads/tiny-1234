@@ -84,6 +84,15 @@ printf '%s\n' "$begin_ack"
 }
 epoch=${BASH_REMATCH[1]}
 
+if CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \
+    /bin/cuda-runtime-dlopen-kernel-probe /lib/libbatch_copy_probe.so; then
+    printf '%s\n' 'batch_copy_probe=pass'
+else
+    batch_copy_exit=$?
+    printf 'batch_copy_probe=fail rc=%s\n' "$batch_copy_exit" >&2
+    finish "$batch_copy_exit"
+fi
+
 if [[ $cxl_mem_active_gate == 1 ]]; then
     [[ -x /bin/cxl-mem-active-gate ]] || {
         printf '%s\n' 'cxl_mem_active_gate=fail reason=missing-gate-binary' >&2

@@ -314,8 +314,12 @@ class ReproducibleGuestContract(unittest.TestCase):
             'cache_env=(GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS")',
             workload,
         )
+        self.assertIn('"1" if b.get("cuda_batch_copy", False) else "0"', workload)
+        self.assertIn('batch_copy_env=(GGML_CUDA_BATCH_COPY=1)', workload)
+        self.assertIn('"${batch_copy_env[@]}"', workload)
+        self.assertNotIn('GGML_CUDA_BATCH_COPY=0', workload)
         self.assertIn('str(b["concordia_cuda_selected_moe_cache_slots"])', workload)
-        self.assertIn('local -a cache_env=() cuda_observation_env=()', workload)
+        self.assertIn('local -a cache_env=() batch_copy_env=() cuda_observation_env=()', workload)
         self.assertIn('"${cache_env[@]}"', workload)
         self.assertIn('if [[ $case_name == concordia ]]; then', workload)
         self.assertNotIn('GGML_CUDA_SELECTED_MOE_CACHE_SLOTS=0', workload)
@@ -344,6 +348,14 @@ class ReproducibleGuestContract(unittest.TestCase):
             "LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64",
             workload,
         )
+
+    def test_tiny_workload_runs_batch_copy_through_the_runtime_launcher(self):
+        workload = (ROOT / "workloads/tiny-1234").read_text()
+        self.assertIn(
+            "/bin/cuda-runtime-dlopen-kernel-probe /lib/libbatch_copy_probe.so",
+            workload,
+        )
+        self.assertIn("batch_copy_probe=pass", workload)
 
     def test_paired_contract_projection_does_not_require_dev_fd(self):
         workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()

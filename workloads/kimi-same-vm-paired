@@ -67,6 +67,15 @@ c=json.load(open(sys.argv[1]))
 b=c["benchmark"]
 o=c["observers"]
 p=c["paired"]
+required_benchmark_fields=("moe_resident_slots","cuda_batch_copy","cuda_direct_source","cuda_graphs")
+missing=[field for field in required_benchmark_fields if field not in b]
+if missing:
+    raise SystemExit("missing benchmark field: " + ", ".join(missing))
+for field in ("cuda_batch_copy","cuda_direct_source","cuda_graphs"):
+    if type(b[field]) is not bool:
+        raise SystemExit(f"benchmark field {field} must be boolean")
+if type(b["moe_resident_slots"]) is not int:
+    raise SystemExit("benchmark field moe_resident_slots must be an integer")
 values=[
  str(c["protocol_version"]),str(c["run_binding"]),c["model_prefix"],
  b["entrypoint"],b["user_prompt"],b["system_prompt"],str(b["threads"]),
@@ -75,8 +84,10 @@ values=[
      "fit": b["fit"],
      "n_gpu_layers": b["n_gpu_layers"],
      "tensor_buffer_overrides": b["tensor_buffer_overrides"],
- }, separators=(",", ":")),str(b["concordia_cuda_selected_moe_cache_slots"]),
- "1" if b.get("cuda_batch_copy", False) else "0",
+ }, separators=(",", ":")),str(b["moe_resident_slots"]),
+ "1" if b["cuda_batch_copy"] else "0",
+ "1" if b["cuda_direct_source"] else "0",
+ "1" if b["cuda_graphs"] else "0",
  "1" if o["first_token_numeric"] else "0",
  "1" if c["logs"]["guest_cuda_calls"] else "0",*c["case_order"],
 ]
@@ -84,23 +95,28 @@ open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 17 && ${#fields[@]} <= 18 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 19 && ${#fields[@]} <= 20 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
 readonly THREADS=${fields[6]} CTX_SIZE=${fields[7]} N_PREDICT=${fields[8]}
 readonly TEMP=${fields[9]} SEED=${fields[10]} TENSOR_PLACEMENT_JSON=${fields[11]}
-readonly CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS=${fields[12]}
+readonly MOE_RESIDENT_SLOTS=${fields[12]}
 readonly CUDA_BATCH_COPY=${fields[13]}
-readonly FIRST_TOKEN_NUMERIC=${fields[14]}
-readonly DETAILED_LOGS=${fields[15]}
-CASE_ORDER=("${fields[@]:16}")
+readonly CUDA_DIRECT_SOURCE=${fields[14]}
+readonly CUDA_GRAPHS=${fields[15]}
+readonly FIRST_TOKEN_NUMERIC=${fields[16]}
+readonly DETAILED_LOGS=${fields[17]}
+CASE_ORDER=("${fields[@]:18}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
-[[ $CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS =~ ^[0-9]+$ && $CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS -ge 8 ]] ||
-    die "invalid selected MoE cache capacity"
+[[ $MOE_RESIDENT_SLOTS =~ ^[0-9]+$ && $MOE_RESIDENT_SLOTS -ge 8 ]] ||
+    die "invalid selected MoE resident capacity"
 [[ $CUDA_BATCH_COPY == 0 || $CUDA_BATCH_COPY == 1 ]] || die "invalid CUDA batch-copy policy"
+[[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_DIRECT_SOURCE == 1 ]] || die "invalid CUDA direct-source policy"
+[[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_BATCH_COPY == 1 ]] || die "CUDA direct source requires batch copy"
+[[ $CUDA_GRAPHS == 1 ]] || die "CUDA Graph policy must be enabled"
 [[ $FIRST_TOKEN_NUMERIC == 0 || $FIRST_TOKEN_NUMERIC == 1 ]] || die "invalid first-token numeric observer"
 [[ $DETAILED_LOGS == 0 || $DETAILED_LOGS == 1 ]] || die "invalid paired detailed-log policy"
 declare -A seen_cases=()
@@ -204,13 +220,12 @@ run_case() {
     local case_dir=$RUN_MOUNT/cases/$case_name
     local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
     local audit_dir audit_local_dir audit_status
-    local -a cache_env=() batch_copy_env=() cuda_observation_env=()
-    if [[ $case_name == concordia ]]; then
-        cache_env=(GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$CONCORDIA_CUDA_SELECTED_MOE_CACHE_SLOTS")
-        if [[ $CUDA_BATCH_COPY == 1 ]]; then
-            batch_copy_env=(GGML_CUDA_BATCH_COPY=1)
-        fi
-    fi
+    local -a case_policy_env=(
+        GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$MOE_RESIDENT_SLOTS"
+        GGML_CUDA_BATCH_COPY="$CUDA_BATCH_COPY"
+        CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"
+    )
+    local -a cuda_observation_env=()
     mkdir -p "$case_dir/logs"
     ACTIVE_CASE=$case_name
     ACTIVE_EPOCH=0
@@ -233,6 +248,7 @@ run_case() {
         die "malformed begin acknowledgement for $case_name"
     epoch=${BASH_REMATCH[1]}
     ACTIVE_EPOCH=$epoch
+    case_policy_env+=(CXL_CUDA_OBSERVATION_CASE_EPOCH="$epoch")
     audit_local_dir=/tmp/kimi-loader-audit-$case_name-$epoch
     mkdir "$audit_local_dir"
     if [[ $DETAILED_LOGS == 1 ]]; then
@@ -246,8 +262,7 @@ run_case() {
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
         LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
         "${cuda_observation_env[@]}" \
-        "${cache_env[@]}" \
-        "${batch_copy_env[@]}" \
+        "${case_policy_env[@]}" \
         LLAMA_PERF_EVENTS=1 GGML_EXPERT_OBSERVATION=1 GGML_TOKEN_OBSERVATION=1 \
         GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC" GGML_OP_OFFLOAD_MIN_BATCH=1 \
         BITNET_LLAMA_CLI="$RUNNER" \

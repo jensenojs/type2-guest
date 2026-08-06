@@ -76,6 +76,16 @@ for field in ("cuda_batch_copy","cuda_direct_source","cuda_graphs"):
         raise SystemExit(f"benchmark field {field} must be boolean")
 if type(b["moe_resident_slots"]) is not int:
     raise SystemExit("benchmark field moe_resident_slots must be an integer")
+route=c["data_route"]["htod"]
+if set(route) != {"mode", "minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"}:
+    raise SystemExit("HtoD data route fields mismatch")
+if route["mode"] not in {"cxlmem-bounded-prefix", "cxlmem-bounded-full-transfer"}:
+    raise SystemExit("unsupported HtoD data route")
+for field in ("minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"):
+    if type(route[field]) is not int or route[field] <= 0:
+        raise SystemExit(f"invalid HtoD data route {field}")
+if route["prefix_bytes_per_transfer"] > 64 * 1024 * 1024:
+    raise SystemExit("HtoD route chunk exceeds the wire limit")
 values=[
  str(c["protocol_version"]),str(c["run_binding"]),c["model_prefix"],
  b["entrypoint"],b["user_prompt"],b["system_prompt"],str(b["threads"]),
@@ -90,12 +100,14 @@ values=[
  "1" if b["cuda_graphs"] else "0",
  "1" if o["first_token_numeric"] else "0",
  "1" if c["logs"]["guest_cuda_calls"] else "0",*c["case_order"],
+ route["mode"],str(route["minimum_transfer_bytes"]),
+ str(route["prefix_bytes_per_transfer"]),str(route["total_bytes"]),
 ]
 open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 19 && ${#fields[@]} <= 20 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 23 && ${#fields[@]} <= 24 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
@@ -107,7 +119,9 @@ readonly CUDA_DIRECT_SOURCE=${fields[14]}
 readonly CUDA_GRAPHS=${fields[15]}
 readonly FIRST_TOKEN_NUMERIC=${fields[16]}
 readonly DETAILED_LOGS=${fields[17]}
-CASE_ORDER=("${fields[@]:18}")
+readonly HTOD_ROUTE_MODE=${fields[-4]} HTOD_ROUTE_MIN_BYTES=${fields[-3]}
+readonly HTOD_ROUTE_PREFIX_BYTES=${fields[-2]} HTOD_ROUTE_TOTAL_BYTES=${fields[-1]}
+CASE_ORDER=("${fields[@]:18:${#fields[@]}-22}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
@@ -224,6 +238,10 @@ run_case() {
         GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$MOE_RESIDENT_SLOTS"
         GGML_CUDA_BATCH_COPY="$CUDA_BATCH_COPY"
         CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"
+        CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE"
+        CXL_CUDA_HTOD_ROUTE_MIN_BYTES="$HTOD_ROUTE_MIN_BYTES"
+        CXL_CUDA_HTOD_ROUTE_PREFIX_BYTES="$HTOD_ROUTE_PREFIX_BYTES"
+        CXL_CUDA_HTOD_ROUTE_TOTAL_BYTES="$HTOD_ROUTE_TOTAL_BYTES"
     )
     local -a cuda_observation_env=()
     mkdir -p "$case_dir/logs"

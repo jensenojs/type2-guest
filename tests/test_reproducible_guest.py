@@ -418,6 +418,22 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write", pipeline)
         self.assertEqual(pipeline.count("CCACHE_DIR: /cache/type2-guest/ccache"), 4)
 
+    def test_guest_builds_use_exact_component_materialization_cache(self):
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        self.assertIn(
+            "type2-guest-materialized:/cache/type2-guest/materialized:read-write",
+            pipeline,
+        )
+        self.assertEqual(
+            pipeline.count("--cache-root /cache/type2-guest/materialized"),
+            4,
+        )
+        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
+        self.assertIn("component cache identity differs", materialize)
+        self.assertIn("component cache file graph differs", materialize)
+        self.assertIn('flock "$cache_lock_fd"', materialize)
+        self.assertIn('mv -T "$cache_temp" "$cache_entry"', materialize)
+
     def test_combined_guest_event_runs_profiles_in_parallel_pipelines(self):
         pipeline = (ROOT / ".cnb.yml").read_text()
         combined = pipeline.split("  api_trigger_build_guest_components:\n", 1)[1]

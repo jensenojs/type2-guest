@@ -7,6 +7,7 @@
   image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:75ce78ba92bc5b62c15437d959223b962e659e95481bb7cca4d48fbc985def53
   volumes:
     - type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write
+    - type2-guest-materialized:/cache/type2-guest/materialized:read-write
 
 .type2-guest-docker-service: &type2-guest-docker-service
   - docker
@@ -50,7 +51,7 @@ $:
         - name: build verify and publish formal Type-2 guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh \
+            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
               manifests/guest-profile.json manifests/artifact-contract.json \
               "$PWD/.work/formal-guest" guest formal-guest-candidate
 
@@ -67,7 +68,7 @@ $:
         - name: build verify and publish minute-scale Type-2 guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh \
+            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
               manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
               "$PWD/.work/tiny-guest" guest tiny-guest-candidate
 
@@ -87,7 +88,7 @@ $:
         - name: build verify and publish formal Type-2 guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh \
+            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
               manifests/guest-profile.json manifests/artifact-contract.json \
               "$PWD/.work/formal-guest" guest formal-guest-candidate
 
@@ -103,7 +104,7 @@ $:
         - name: build verify and publish minute-scale Type-2 guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh \
+            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
               manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
               "$PWD/.work/tiny-guest" guest tiny-guest-candidate
 

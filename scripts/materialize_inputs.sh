@@ -6,6 +6,7 @@ readonly ASKPASS=${ROOT}/scripts/cnb_git_askpass.sh
 container_runtime=docker
 profile=
 work_root=
+cache_root=
 development_overrides=()
 reuse_materialized=
 reuse_sha256=
@@ -34,7 +35,7 @@ EOF
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --help|-h)
-            printf '%s\n' "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--reuse-materialized PATH --reuse-sha256 SHA256] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
+            printf '%s\n' "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--cache-root PATH] [--container-runtime docker|podman] [--reuse-materialized PATH --reuse-sha256 SHA256] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
             exit 0 ;;
         --hint) hint; exit 0 ;;
         --profile)
@@ -43,6 +44,9 @@ while [[ $# -gt 0 ]]; do
         --work-root)
             [[ $# -ge 2 ]] || usage "--work-root requires a value"
             work_root=$2; shift 2 ;;
+        --cache-root)
+            [[ $# -ge 2 ]] || usage "--cache-root requires a value"
+            cache_root=$2; shift 2 ;;
         --container-runtime)
             [[ $# -ge 2 ]] || usage "--container-runtime requires a value"
             container_runtime=$2; shift 2 ;;
@@ -69,10 +73,17 @@ esac
 if [[ -z $reuse_materialized && -n $reuse_sha256 ]] || [[ -n $reuse_materialized && -z $reuse_sha256 ]]; then
     usage "--reuse-materialized and --reuse-sha256 must be provided together"
 fi
-[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
+if [[ -n $cache_root && -n $reuse_materialized ]]; then
+    usage "--cache-root cannot be combined with --reuse-materialized"
+fi
+[[ $# -eq 1 ]] || usage "usage: $0 --profile PROFILE_JSON --work-root ABSENT_PATH [--cache-root PATH] [--container-runtime docker|podman] [--development-override INPUT:PATH=SOURCE]... OUTPUT_DIR"
 readonly OUTPUT=$(realpath -m "$1")
 readonly PROFILE=$(realpath "$profile")
 readonly WORK=$(realpath -m "$work_root")
+if [[ -n $cache_root ]]; then
+    [[ $cache_root == /* ]] || die "cache root must be absolute"
+    cache_root=$(realpath -m "$cache_root")
+fi
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
 [[ $WORK == /* ]] || die "work root must be absolute"
 [[ ! -e $WORK && ! -L $WORK ]] || die "work root already exists: $WORK"
@@ -90,8 +101,121 @@ done
 for command in git python3 "$container_runtime"; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done
+if [[ -n $cache_root ]]; then
+    command -v flock >/dev/null || die "missing command: flock"
+fi
 
-mkdir -p "$WORK/sources" "$WORK/pulls" "$OUTPUT"
+mkdir -p "$WORK/sources" "$WORK/pulls" "$WORK/cache-identities" "$OUTPUT"
+if [[ -n $cache_root ]]; then
+    mkdir -p "$cache_root"
+    [[ -d $cache_root && ! -L $cache_root ]] || die "cache root must be a real directory: $cache_root"
+fi
+
+write_cache_identity() {
+    local input_name=$1
+    local identity_path=$2
+    python3 - "$PROFILE" "$input_name" "$identity_path" <<'PY'
+import hashlib, json, re, sys
+from pathlib import Path
+
+profile_path, name, output_path = sys.argv[1:]
+if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
+    raise SystemExit(f"component name is not cache-path safe: {name}")
+item = json.load(open(profile_path))["inputs"][name]
+identity = {
+    "schema_version": 1,
+    "component": name,
+    "control_repository": item["control_repository"],
+    "control_commit": item["control_commit"],
+    "manifest_path": item["manifest_path"],
+    "artifact": item["artifact"],
+}
+canonical = (json.dumps(identity, sort_keys=True, separators=(",", ":")) + "\n").encode()
+Path(output_path).write_bytes(canonical)
+print(hashlib.sha256(canonical).hexdigest())
+PY
+}
+
+check_cache_file_graph() {
+    local action=$1
+    local payload=$2
+    local identity_path=$3
+    local graph_path=$4
+    python3 - "$action" "$payload" "$identity_path" "$graph_path" <<'PY'
+import hashlib, json, os, stat, sys
+from pathlib import Path
+
+action, payload_value, identity_value, graph_value = sys.argv[1:]
+payload = Path(payload_value)
+identity = json.load(open(identity_value))
+graph_path = Path(graph_value)
+root = payload.resolve(strict=True)
+if not root.is_dir() or payload.is_symlink():
+    raise SystemExit("component cache payload must be a real directory")
+
+nodes = []
+for path in sorted(root.rglob("*"), key=lambda candidate: candidate.relative_to(root).as_posix()):
+    relative = path.relative_to(root).as_posix()
+    metadata = os.lstat(path)
+    mode = f"{stat.S_IMODE(metadata.st_mode):04o}"
+    if stat.S_ISLNK(metadata.st_mode):
+        resolved = path.resolve(strict=True)
+        if not resolved.is_relative_to(root):
+            raise SystemExit(f"component cache contains an escaping symlink: {relative}")
+        nodes.append({"path": relative, "type": "symlink", "mode": mode, "target": os.readlink(path)})
+    elif stat.S_ISDIR(metadata.st_mode):
+        nodes.append({"path": relative, "type": "directory", "mode": mode})
+    elif stat.S_ISREG(metadata.st_mode):
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        nodes.append({
+            "path": relative,
+            "type": "file",
+            "mode": mode,
+            "size": metadata.st_size,
+            "sha256": digest.hexdigest(),
+        })
+    else:
+        raise SystemExit(f"component cache contains an unsupported node: {relative}")
+
+actual = {"schema_version": 1, "identity": identity, "file_graph": nodes}
+if action == "seal":
+    graph_path.write_text(json.dumps(actual, indent=2, sort_keys=True) + "\n")
+elif action == "verify":
+    expected = json.load(open(graph_path))
+    if expected.get("identity") != identity:
+        raise SystemExit("component cache identity differs")
+    if expected != actual:
+        raise SystemExit("component cache file graph differs")
+else:
+    raise SystemExit(f"unknown component cache action: {action}")
+PY
+}
+
+ensure_component_source() {
+    local input_name=$1
+    local repository=$2
+    local commit=$3
+    local manifest_path=$4
+    local source_dir=$5
+    if [[ ! -d $source_dir ]]; then
+        env GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 \
+            git clone --no-checkout --progress "$repository" "$source_dir"
+        git -C "$source_dir" checkout --detach "$commit"
+    fi
+    [[ $(git -C "$source_dir" rev-parse HEAD) == "$commit" ]] || die "$input_name checkout mismatch"
+    [[ $(git -C "$source_dir" rev-parse --is-shallow-repository) == false ]] || die "$input_name checkout is shallow"
+    python3 - "$PROFILE" "$input_name" "$source_dir/$manifest_path" <<'PY'
+import json, sys
+profile, name, path = sys.argv[1:]
+expected = json.load(open(profile))["inputs"][name]["artifact"]
+actual = json.load(open(path))
+if actual != expected:
+    raise SystemExit(f"{name} artifact manifest differs from guest profile")
+PY
+}
 
 if [[ -n $reuse_materialized ]]; then
     reuse_materialized=$(realpath "$reuse_materialized")
@@ -134,38 +258,66 @@ import json, sys
 p=json.load(open(sys.argv[1]))
 for name in sorted(p["inputs"]):
     value=p["inputs"][name]
-    print("\t".join((name,value["control_repository"],value["control_commit"],value["manifest_path"])))
+    needs_source = any(item["input"] == name for item in p.get("source_files", []))
+    print("\t".join((name,value["control_repository"],value["control_commit"],value["manifest_path"],str(int(needs_source)))))
 PY
 )
 
 if [[ -z $reuse_materialized ]]; then
 for row in "${components[@]}"; do
-    IFS=$'\t' read -r name repository commit manifest_path <<<"$row"
+    IFS=$'\t' read -r name repository commit manifest_path needs_source <<<"$row"
     source_dir=${WORK}/sources/${name}
     output_dir=${OUTPUT}/${name}
     pull_work=${WORK}/pulls/${name}
-    env GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 \
-        git clone --no-checkout --progress "$repository" "$source_dir"
-    git -C "$source_dir" checkout --detach "$commit"
-    [[ $(git -C "$source_dir" rev-parse HEAD) == "$commit" ]] || die "$name checkout mismatch"
-    [[ $(git -C "$source_dir" rev-parse --is-shallow-repository) == false ]] || die "$name checkout is shallow"
-
-    python3 - "$PROFILE" "$name" "$source_dir/$manifest_path" <<'PY'
-import json, sys
-profile,name,path=sys.argv[1:]
-expected=json.load(open(profile))["inputs"][name]["artifact"]
-actual=json.load(open(path))
-if actual != expected:
-    raise SystemExit(f"{name} artifact manifest differs from guest profile")
-PY
-
-    (
-        cd "$source_dir"
-        bash scripts/pull_component.sh \
-            --container-runtime "$container_runtime" \
-            --work-dir "$pull_work" \
-            "$manifest_path" "$output_dir"
-    )
+    if [[ -n $cache_root ]]; then
+        identity_path=${WORK}/cache-identities/${name}.json
+        cache_key=$(write_cache_identity "$name" "$identity_path")
+        component_cache_dir=${cache_root}/${name}
+        cache_entry=${component_cache_dir}/${cache_key}
+        cache_lock=${component_cache_dir}/${cache_key}.lock
+        mkdir -p "$component_cache_dir"
+        [[ -d $component_cache_dir && ! -L $component_cache_dir ]] || die "component cache directory must be real: $component_cache_dir"
+        [[ ! -L $cache_lock ]] || die "component cache lock must not be a symlink: $cache_lock"
+        exec {cache_lock_fd}>"$cache_lock"
+        flock "$cache_lock_fd"
+        if [[ -e $cache_entry || -L $cache_entry ]]; then
+            [[ -d $cache_entry && ! -L $cache_entry ]] || die "component cache entry must be a real directory: $cache_entry"
+            [[ -f $cache_entry/file-graph.json && ! -L $cache_entry/file-graph.json ]] || die "component cache entry has no real file graph: $cache_entry"
+            check_cache_file_graph verify "$cache_entry/payload" "$identity_path" "$cache_entry/file-graph.json"
+            mkdir "$output_dir"
+            cp -a "$cache_entry/payload/." "$output_dir/"
+            printf 'materialization_cache_status=hit input=%s key=%s\n' "$name" "$cache_key"
+        else
+            ensure_component_source "$name" "$repository" "$commit" "$manifest_path" "$source_dir"
+            (
+                cd "$source_dir"
+                bash scripts/pull_component.sh \
+                    --container-runtime "$container_runtime" \
+                    --work-dir "$pull_work" \
+                    "$manifest_path" "$output_dir"
+            )
+            cache_temp=$(mktemp -d "${component_cache_dir}/.${cache_key}.tmp.XXXXXX")
+            mkdir "$cache_temp/payload"
+            cp -a "$output_dir/." "$cache_temp/payload/"
+            check_cache_file_graph seal "$cache_temp/payload" "$identity_path" "$cache_temp/file-graph.json"
+            mv -T "$cache_temp" "$cache_entry"
+            printf 'materialization_cache_status=miss input=%s key=%s\n' "$name" "$cache_key"
+        fi
+        flock -u "$cache_lock_fd"
+        exec {cache_lock_fd}>&-
+        if [[ $needs_source == 1 ]]; then
+            ensure_component_source "$name" "$repository" "$commit" "$manifest_path" "$source_dir"
+        fi
+    else
+        ensure_component_source "$name" "$repository" "$commit" "$manifest_path" "$source_dir"
+        (
+            cd "$source_dir"
+            bash scripts/pull_component.sh \
+                --container-runtime "$container_runtime" \
+                --work-dir "$pull_work" \
+                "$manifest_path" "$output_dir"
+        )
+    fi
 done
 
 # A guest executable that links an exact component library may also need a small

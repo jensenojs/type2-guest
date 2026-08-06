@@ -4,9 +4,10 @@ set -euo pipefail
 container_runtime=docker
 profile=
 contract_path=
+artifact_roundtrip=0
 
 usage() {
-    printf '%s\n' "usage: $0 --profile PROFILE_JSON --contract ARTIFACT_CONTRACT_JSON [--container-runtime docker|podman] CANDIDATE_JSON OUTPUT_DIR" >&2
+    printf '%s\n' "usage: $0 --profile PROFILE_JSON --contract ARTIFACT_CONTRACT_JSON [--container-runtime docker|podman] [--artifact-roundtrip] CANDIDATE_JSON OUTPUT_DIR" >&2
 }
 
 hint() {
@@ -33,6 +34,8 @@ while [[ $# -gt 0 ]]; do
         --container-runtime)
             [[ $# -ge 2 ]] || { printf 'error: --container-runtime requires a value\n' >&2; exit 2; }
             container_runtime=$2; shift 2 ;;
+        --artifact-roundtrip)
+            artifact_roundtrip=1; shift ;;
         --) shift; break ;;
         -*) printf 'error: unknown argument: %s\n' "$1" >&2; exit 2 ;;
         *) break ;;
@@ -116,8 +119,14 @@ if tar --use-compress-program=unzstd -tvf "$WORK/pulled/component.tar.zst" | awk
 fi
 tar --use-compress-program=unzstd --no-same-owner -xf "$WORK/pulled/component.tar.zst" -C "$WORK/extracted"
 python3 "$ROOT/scripts/guest_artifact.py" verify-directory --manifest "$WORK/pulled/manifest.json" --directory "$WORK/extracted"
-python3 "$ROOT/scripts/guest_artifact.py" extract-build-manifest --manifest "$WORK/pulled/manifest.json" --output "$WORK/guest-build-manifest.json"
-bash "$ROOT/scripts/verify_guest.sh" --profile "$PROFILE" "$WORK/extracted" "$WORK/guest-build-manifest.json"
+if [[ $artifact_roundtrip == 0 ]]; then
+    python3 "$ROOT/scripts/guest_artifact.py" extract-build-manifest --manifest "$WORK/pulled/manifest.json" --output "$WORK/guest-build-manifest.json"
+    bash "$ROOT/scripts/verify_guest.sh" --profile "$PROFILE" "$WORK/extracted" "$WORK/guest-build-manifest.json"
+fi
 mkdir -p "$(dirname -- "$OUTPUT")"
 mv "$WORK/extracted" "$OUTPUT"
-printf 'component_fresh_pull=pass\nartifact_reference=%s@%s\nrestored_payload=%s\n' "$REPOSITORY" "$DIGEST" "$OUTPUT"
+if [[ $artifact_roundtrip == 1 ]]; then
+    printf 'component_artifact_roundtrip=pass\nartifact_reference=%s@%s\nrestored_payload=%s\n' "$REPOSITORY" "$DIGEST" "$OUTPUT"
+else
+    printf 'component_fresh_pull=pass\nartifact_reference=%s@%s\nrestored_payload=%s\n' "$REPOSITORY" "$DIGEST" "$OUTPUT"
+fi

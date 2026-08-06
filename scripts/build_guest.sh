@@ -359,7 +359,7 @@ PY
 
 find "$TREE" -exec touch -h -d @0 {} +
 python3 "$ROOT/scripts/write_newc.py" "$TREE" "$OUTPUT/initrd.cpio"
-gzip -n -9 "$OUTPUT/initrd.cpio"
+gzip -n -1 "$OUTPUT/initrd.cpio"
 install -m 0644 "$KERNEL" "$OUTPUT/bzImage"
 
 ROOT_DIR="$ROOT" PROFILE_PATH="$PROFILE" INPUTS_PATH="$MATERIALIZATION" TREE_PATH="$TREE" OUTPUT_PATH="$OUTPUT" \

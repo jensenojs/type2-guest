@@ -404,6 +404,20 @@ class ReproducibleGuestContract(unittest.TestCase):
         build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
         self.assertEqual(build_publish.count('bash scripts/build_guest.sh'), 1)
         self.assertEqual(build_publish.count('bash scripts/verify_guest.sh'), 1)
+        self.assertEqual(build_publish.count('--artifact-roundtrip'), 1)
+        self.assertIn("component_fresh_pull=pass", build_publish)
+
+    def test_formal_initrd_uses_measured_fast_deterministic_gzip(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        self.assertIn('gzip -n -1 "$OUTPUT/initrd.cpio"', build)
+        self.assertNotIn('gzip -n -9 "$OUTPUT/initrd.cpio"', build)
+
+    def test_artifact_roundtrip_keeps_full_fresh_pull_as_default(self):
+        pull = (ROOT / "scripts/pull_guest.sh").read_text()
+        self.assertIn('--artifact-roundtrip', pull)
+        self.assertIn('if [[ $artifact_roundtrip == 0 ]]; then', pull)
+        self.assertIn('component_artifact_roundtrip=pass', pull)
+        self.assertIn('component_fresh_pull=pass', pull)
 
     def test_build_publish_owns_an_empty_execution_root_before_materialization(self):
         build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()

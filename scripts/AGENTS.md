@@ -20,6 +20,7 @@ build_publish_guest.sh
   同一输入连续构建两次的字节复现检查属于构建算法、排序、mtime、压缩器或toolchain变化时的按需诊断，
   不进入每次组件发布；它曾让每份大initrd重复复制、压缩和hash，不能提供额外运行正确性。
   对一个显式profile执行materialize、build、完整verify，并以调用方给出的CNB output name发布OCI candidate。
+  发布后执行artifact round-trip：按digest重新拉取、校验OCI blob和压缩guest文件身份；因为同一入口已经对build输出完成完整initramfs文件图验证，round-trip不再次解压initrd。两项都通过后入口才打印`component_fresh_pull=pass`。
   调用方给出的WORK_ROOT必须不存在；该入口先创建一次execution根，再把其下不存在的materialize-work交给
   materialize_inputs.sh。已有根目录直接失败并保留现场，不递归删除或复用。
 
@@ -35,6 +36,7 @@ materialize_inputs.sh
 
 guest_artifact.py / publish_guest.sh / pull_guest.sh
   生成两文件component-v1 OCI、结构化candidate输出并按digest独立fresh pull
+  `pull_guest.sh`默认重新执行完整initramfs验证；`--artifact-roundtrip`只供已在同一失败边界完成完整verify的`build_publish_guest.sh`使用，并打印不同的`component_artifact_roundtrip=pass`
 
 write_newc.py
   按规范化路径分配稳定inode并写uid/gid/mtime固定的newc；不读取宿主inode作为归档身份

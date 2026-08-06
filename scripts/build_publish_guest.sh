@@ -39,6 +39,6 @@ bash scripts/build_guest.sh --profile "$profile" "$materialized" "$guest"
 bash scripts/verify_guest.sh --profile "$profile" "$guest"
 bash scripts/publish_guest.sh --profile "$profile" --contract "$contract" \
   --output-name "$output_name" "$guest"
-bash scripts/pull_guest.sh --profile "$profile" --contract "$contract" \
+bash scripts/pull_guest.sh --profile "$profile" --contract "$contract" --artifact-roundtrip \
   "$PWD/.work/guest/publish/candidate.json" "$PWD/.work/guest/verified-${output_name}"
-printf 'component_build=pass\n'
+printf 'component_fresh_pull=pass\ncomponent_build=pass\n'

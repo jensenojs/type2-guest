@@ -71,10 +71,12 @@ $:
               manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
               "$PWD/.work/tiny-guest" guest tiny-guest-candidate
 
-  # Build both guests from one exact checkout when both profiles changed or shared
-  # artifact identity repair requires one source commit for both outputs.
+  # Build both guests from the same exact commit in independent pipelines. Their
+  # named outputs remain part of one build, while the two large initrds assemble
+  # and round-trip through the registry concurrently.
   api_trigger_build_guest_components:
-    - git: *type2-guest-source
+    - name: build formal Type-2 guest
+      git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
@@ -88,6 +90,16 @@ $:
             bash scripts/build_publish_guest.sh \
               manifests/guest-profile.json manifests/artifact-contract.json \
               "$PWD/.work/formal-guest" guest formal-guest-candidate
+
+    - name: build minute-scale Type-2 guest
+      git: *type2-guest-source
+      runner:
+        cpus: 4
+      docker: *type2-guest-component-tools
+      env:
+        CCACHE_DIR: /cache/type2-guest/ccache
+      services: *type2-guest-docker-service
+      stages:
         - name: build verify and publish minute-scale Type-2 guest
           timeout: 2h
           script: |

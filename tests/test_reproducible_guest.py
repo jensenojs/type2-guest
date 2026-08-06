@@ -416,7 +416,21 @@ class ReproducibleGuestContract(unittest.TestCase):
     def test_tiny_trigger_uses_persistent_compiler_cache(self):
         pipeline = (ROOT / ".cnb.yml").read_text()
         self.assertIn("type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write", pipeline)
-        self.assertEqual(pipeline.count("CCACHE_DIR: /cache/type2-guest/ccache"), 3)
+        self.assertEqual(pipeline.count("CCACHE_DIR: /cache/type2-guest/ccache"), 4)
+
+    def test_combined_guest_event_runs_profiles_in_parallel_pipelines(self):
+        pipeline = (ROOT / ".cnb.yml").read_text()
+        combined = pipeline.split("  api_trigger_build_guest_components:\n", 1)[1]
+        combined = combined.split("  api_trigger_component_fresh_pull:\n", 1)[0]
+        pipeline_names = [
+            line for line in combined.splitlines()
+            if line.startswith("    - name: build ")
+        ]
+        self.assertEqual(len(pipeline_names), 2)
+        self.assertIn("    - name: build formal Type-2 guest\n", combined)
+        self.assertIn("    - name: build minute-scale Type-2 guest\n", combined)
+        self.assertEqual(combined.count("formal-guest-candidate"), 1)
+        self.assertEqual(combined.count("tiny-guest-candidate"), 1)
 
     def test_guest_entrypoints_require_explicit_profile_and_contract(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()

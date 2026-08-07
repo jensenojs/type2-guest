@@ -91,28 +91,28 @@
     },
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
-      "control_commit": "5c42556deb31200a02225caab642e250be777899",
+      "control_commit": "776eff23cb682ace65c81ec3c8b2900cdb7f5dcf",
       "manifest_path": "manifests/artifacts/cxlmemsim.json",
       "artifact": {
-        "profile_sha256": "182c253963e50f6127257ceadabaa27db00f3eab65a84426c021026012860c19",
-        "digest": "sha256:2e02c4c22de30a54e721ec867155763662470fbfdeed79695cfec0dfc51938b2",
-        "manifest_sha256": "6c1368ee31f0a97e862f6ef6f676b09a3feec3f0daff3447ff2aee61a11840b5",
-        "archive_sha256": "3ce400ff64791438a45e165696b30d1402102e7efd9f3fe335e22e8f8a349b6f",
         "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
-        "source_commit": "445359504d8e8d8dd071d4167e36d9a5f9f2bed2"
+        "profile_sha256": "182c253963e50f6127257ceadabaa27db00f3eab65a84426c021026012860c19",
+        "manifest_sha256": "cb74bc37d76dfdf0b180b254e4839b2fc82a1735d1b049394b6df1025f5ff4f3",
+        "source_commit": "2473b328c9f7e193155cd92a976e8fe47dad5c3e",
+        "archive_sha256": "40952b893e92677bb9981f093ae0a18293321b0fd77de791b2a072372448c50e",
+        "digest": "sha256:ea9c955c6a033203f95da0ee10aaba8fd43dab023c762970887e51005a9dd368"
       }
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "c1b2c6fb56798c38a218fdf44a5f27bb37d54745",
+      "control_commit": "a159d1c1ba9507b68e24437f55605a25277dbc8e",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
-        "source_commit": "ff1651119c31c6de61ff480178698895f600fa94",
-        "archive_sha256": "71cc2a4dc95d5fe3de8d9ff6cb89d57322781f20b4bb3031c73fab176c439dca",
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
         "profile_sha256": "867bf704a74adfd53b6853910a61e861c1a5a2a5dc1f6da18c16ecc2ddc63b43",
-        "digest": "sha256:178909f9149a511d6ec2cd5762ac1b66a9a3e571b3fff9afb4ed77e69ee22c21",
-        "manifest_sha256": "c90bf0e64ca7ad2ed357b84440d30679c63e57ffb6e2f7ee49f80fa7f47a9f28",
-        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp"
+        "manifest_sha256": "dccbd1e9a0f161147339b1b951d82827f9a331a6c692092bf678f97ee40af9ae",
+        "source_commit": "23377a5098cb24df22a31233e56be5df3ad0bb04",
+        "archive_sha256": "feb3c6c1f1458986dfa06de941b107473b3362b5fde62bc25a0ad02f620235e1",
+        "digest": "sha256:2332a81a28676fdf9ebbb33b23420ca38bdcac9b753808b6ad29f1e74d71766f"
       }
     }
   },

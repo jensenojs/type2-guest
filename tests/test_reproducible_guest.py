@@ -316,10 +316,15 @@ class ReproducibleGuestContract(unittest.TestCase):
         )
         self.assertIn('GGML_CUDA_BATCH_COPY="$CUDA_BATCH_COPY"', workload)
         self.assertIn('CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"', workload)
+        self.assertIn(
+            'CXL_CUDA_DIRECT_SOURCE_CACHE_BYTES="$DIRECT_SOURCE_CACHE_BYTES"',
+            workload,
+        )
         self.assertIn('case_policy_env+=(CXL_CUDA_OBSERVATION_CASE_EPOCH="$epoch")', workload)
         self.assertIn('str(b["moe_resident_slots"])', workload)
         self.assertIn('"1" if b["cuda_batch_copy"] else "0"', workload)
         self.assertIn('"1" if b["cuda_direct_source"] else "0"', workload)
+        self.assertIn('str(b["direct_source_cache_bytes"])', workload)
         self.assertIn('"1" if b["cuda_graphs"] else "0"', workload)
         self.assertNotIn('b.get("cuda_batch_copy"', workload)
         self.assertIn('raise SystemExit("missing benchmark field: "', workload)

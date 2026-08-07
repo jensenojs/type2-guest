@@ -57,7 +57,7 @@ pull_seed.sh
 - `publish_guest.sh`、`pull_guest.sh`、`publish_seed.sh`和`pull_seed.sh`是registry边界；认证来自运行环境，不读取或输出token。`pull_guest.sh`和`materialize_inputs.sh`默认使用CNB的Docker service；本机已验证rootless Podman时调用者必须显式传`--container-runtime podman`，脚本不静默切换。`materialize_inputs.sh`将该参数原样传给profile声明控制commit中的组件puller。历史seed调用者必须显式设置`ORAS_RUNTIME=podman|docker`；新component lifecycle固定在CNB Docker service执行。
 - `materialize_inputs.sh`、`pull_guest.sh`和组件的`pull_component.sh`把未知选项、缺失选项值和非法runtime视为用法错误并以exit 2结束；参数已通过解析后发生的认证、Git、OCI、identity、archive或恢复错误以exit 1结束。调用者据此区分“修正argv”与“检查执行现场”。
 - 所有输入路径必须由调用者显式提供。`materialize_inputs.sh`要求不存在的绝对`--work-root`，只创建自己的执行目录，不删除或复用其他composition现场。禁止默认到本地build目录、上一次workspace或tag。
-- `--cache-root`必须显式给出绝对路径。CNB以`read-write`节点缓存挂载该目录，相同节点上的formal/tiny并发miss由per-key `flock`串行化；entry只保存producer已经验证的payload、完整identity与file graph，并通过同文件系统rename一次发布。命中时逐文件、mode和symlink target重新验证。identity或file graph不匹配以exit 1结束，不删除、不修复、不fallback。节点缓存不提供跨节点命中承诺，实际hit/miss以构建日志为准。
+- `--cache-root`必须显式给出绝对路径。CNB以`copy-on-write`节点缓存挂载该目录，避免不同pipeline UID继承不可写的共享目录；entry只保存producer已经验证的payload、完整identity与file graph，并通过同文件系统rename一次发布。命中时逐文件、mode和symlink target重新验证。identity或file graph不匹配以exit 1结束，不删除、不修复、不fallback。overlay写入只服务当前pipeline，实际hit/miss以构建日志为准。
 - `.work/`和归档是生成物，不进入Git。Git只保存合同、candidate、正式digest和证据摘要。
 - 脚本遇到身份不一致必须非零退出，不允许自动选择其他文件、重建seed或跳过校验。
 

@@ -7,7 +7,7 @@
   image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:75ce78ba92bc5b62c15437d959223b962e659e95481bb7cca4d48fbc985def53
   volumes:
     - type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write
-    - type2-guest-materialized:/cache/type2-guest/materialized:read-write
+    - type2-guest-materialized:/cache/type2-guest/materialized:copy-on-write
 
 .type2-guest-docker-service: &type2-guest-docker-service
   - docker

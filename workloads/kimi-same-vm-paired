@@ -67,6 +67,14 @@ c=json.load(open(sys.argv[1]))
 b=c["benchmark"]
 o=c["observers"]
 p=c["paired"]
+profile=c.get("profile")
+if profile is not None:
+    if set(profile) != {"mode", "cuda_graph_trace", "router_topk"}:
+        raise SystemExit("process profile fields mismatch")
+    if profile["mode"] != "nsys" or profile["cuda_graph_trace"] not in {"graph", "node"}:
+        raise SystemExit("invalid process profile")
+    if type(profile["router_topk"]) is not bool:
+        raise SystemExit("profile router_topk must be boolean")
 required_benchmark_fields=("moe_resident_slots","cuda_batch_copy","cuda_direct_source","direct_source_cache_bytes","cuda_graphs")
 missing=[field for field in required_benchmark_fields if field not in b]
 if missing:
@@ -104,7 +112,8 @@ values=[
  str(b["direct_source_cache_bytes"]),
  "1" if b["cuda_graphs"] else "0",
  "1" if o["first_token_numeric"] else "0",
- "1" if c["logs"]["guest_cuda_calls"] else "0",*c["case_order"],
+ "1" if c["logs"]["guest_cuda_calls"] else "0",
+ "1" if profile and profile["router_topk"] else "0",*c["case_order"],
  route["mode"],str(route["minimum_transfer_bytes"]),
  str(route["prefix_bytes_per_transfer"]),str(route["total_bytes"]),
 ]
@@ -112,7 +121,7 @@ open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 24 && ${#fields[@]} <= 25 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 25 && ${#fields[@]} <= 26 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
@@ -125,9 +134,10 @@ readonly DIRECT_SOURCE_CACHE_BYTES=${fields[15]}
 readonly CUDA_GRAPHS=${fields[16]}
 readonly FIRST_TOKEN_NUMERIC=${fields[17]}
 readonly DETAILED_LOGS=${fields[18]}
+readonly ROUTER_TOPK=${fields[19]}
 readonly HTOD_ROUTE_MODE=${fields[-4]} HTOD_ROUTE_MIN_BYTES=${fields[-3]}
 readonly HTOD_ROUTE_PREFIX_BYTES=${fields[-2]} HTOD_ROUTE_TOTAL_BYTES=${fields[-1]}
-CASE_ORDER=("${fields[@]:19:${#fields[@]}-23}")
+CASE_ORDER=("${fields[@]:20:${#fields[@]}-24}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
@@ -142,6 +152,7 @@ readonly -a CASE_ORDER
 [[ $CUDA_GRAPHS == 1 ]] || die "CUDA Graph policy must be enabled"
 [[ $FIRST_TOKEN_NUMERIC == 0 || $FIRST_TOKEN_NUMERIC == 1 ]] || die "invalid first-token numeric observer"
 [[ $DETAILED_LOGS == 0 || $DETAILED_LOGS == 1 ]] || die "invalid paired detailed-log policy"
+[[ $ROUTER_TOPK == 0 || $ROUTER_TOPK == 1 ]] || die "invalid router top-k observation policy"
 declare -A seen_cases=()
 for case_name in "${CASE_ORDER[@]}"; do
     [[ $case_name == baseline || $case_name == concordia ]] || die "invalid case: $case_name"
@@ -252,6 +263,7 @@ run_case() {
         CXL_CUDA_HTOD_ROUTE_MIN_BYTES="$HTOD_ROUTE_MIN_BYTES"
         CXL_CUDA_HTOD_ROUTE_PREFIX_BYTES="$HTOD_ROUTE_PREFIX_BYTES"
         CXL_CUDA_HTOD_ROUTE_TOTAL_BYTES="$HTOD_ROUTE_TOTAL_BYTES"
+        GGML_EXPERT_ROUTER_OBSERVATION="$ROUTER_TOPK"
     )
     local -a cuda_observation_env=()
     mkdir -p "$case_dir/logs"

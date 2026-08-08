@@ -67,6 +67,10 @@ c=json.load(open(sys.argv[1]))
 b=c["benchmark"]
 o=c["observers"]
 p=c["paired"]
+logs=c["logs"]
+for field in ("cuda_api_provenance", "loader_audit"):
+    if type(logs.get(field)) is not bool:
+        raise SystemExit(f"log policy {field} must be boolean")
 profile=c.get("profile")
 if profile is not None:
     if set(profile) != {"mode", "cuda_graph_trace", "router_topk"}:
@@ -113,6 +117,8 @@ values=[
  "1" if b["cuda_graphs"] else "0",
  "1" if o["first_token_numeric"] else "0",
  "1" if c["logs"]["guest_cuda_calls"] else "0",
+ "1" if logs["cuda_api_provenance"] else "0",
+ "1" if logs["loader_audit"] else "0",
  "1" if profile and profile["router_topk"] else "0",*c["case_order"],
  route["mode"],str(route["minimum_transfer_bytes"]),
  str(route["prefix_bytes_per_transfer"]),str(route["total_bytes"]),
@@ -121,7 +127,7 @@ open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 25 && ${#fields[@]} <= 26 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 27 && ${#fields[@]} <= 28 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
@@ -134,10 +140,12 @@ readonly DIRECT_SOURCE_CACHE_BYTES=${fields[15]}
 readonly CUDA_GRAPHS=${fields[16]}
 readonly FIRST_TOKEN_NUMERIC=${fields[17]}
 readonly DETAILED_LOGS=${fields[18]}
-readonly ROUTER_TOPK=${fields[19]}
+readonly CUDA_API_PROVENANCE=${fields[19]}
+readonly LOADER_AUDIT_ENABLED=${fields[20]}
+readonly ROUTER_TOPK=${fields[21]}
 readonly HTOD_ROUTE_MODE=${fields[-4]} HTOD_ROUTE_MIN_BYTES=${fields[-3]}
 readonly HTOD_ROUTE_PREFIX_BYTES=${fields[-2]} HTOD_ROUTE_TOTAL_BYTES=${fields[-1]}
-CASE_ORDER=("${fields[@]:20:${#fields[@]}-24}")
+CASE_ORDER=("${fields[@]:22:${#fields[@]}-26}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
@@ -152,6 +160,8 @@ readonly -a CASE_ORDER
 [[ $CUDA_GRAPHS == 1 ]] || die "CUDA Graph policy must be enabled"
 [[ $FIRST_TOKEN_NUMERIC == 0 || $FIRST_TOKEN_NUMERIC == 1 ]] || die "invalid first-token numeric observer"
 [[ $DETAILED_LOGS == 0 || $DETAILED_LOGS == 1 ]] || die "invalid paired detailed-log policy"
+[[ $CUDA_API_PROVENANCE == 0 || $CUDA_API_PROVENANCE == 1 ]] || die "invalid CUDA provenance policy"
+[[ $LOADER_AUDIT_ENABLED == 0 || $LOADER_AUDIT_ENABLED == 1 ]] || die "invalid loader audit policy"
 [[ $ROUTER_TOPK == 0 || $ROUTER_TOPK == 1 ]] || die "invalid router top-k observation policy"
 declare -A seen_cases=()
 for case_name in "${CASE_ORDER[@]}"; do
@@ -291,9 +301,15 @@ run_case() {
     ACTIVE_EPOCH=$epoch
     case_policy_env+=(CXL_CUDA_OBSERVATION_CASE_EPOCH="$epoch")
     audit_local_dir=/tmp/kimi-loader-audit-$case_name-$epoch
-    mkdir "$audit_local_dir"
+    local -a loader_audit_env=()
+    if [[ $LOADER_AUDIT_ENABLED == 1 ]]; then
+        mkdir "$audit_local_dir"
+        loader_audit_env=(LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir")
+    fi
     if [[ $DETAILED_LOGS == 1 ]]; then
         cuda_observation_env=(CXL_CUDA_OBSERVATION_LOG="$case_dir/logs/$case_name.cuda-observation.log")
+    fi
+    if [[ $CUDA_API_PROVENANCE == 1 ]]; then
         cuda_provenance_env=(CXL_CUDA_API_PROVENANCE=1)
     fi
     emit_lifecycle case case_begin_acknowledged pass "$case_name" "$epoch"
@@ -302,7 +318,7 @@ run_case() {
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" \
+        "${loader_audit_env[@]}" \
         "${cuda_observation_env[@]}" \
         "${cuda_provenance_env[@]}" \
         "${case_policy_env[@]}" \
@@ -326,7 +342,9 @@ run_case() {
     application_exit=$?
     set -e
     emit_lifecycle case benchmark_process_exited complete "$case_name" "$epoch" "exit=$application_exit"
-    if publish_loader_audit "$audit_local_dir" "$audit_dir" "$case_name" "$epoch"; then
+    if [[ $LOADER_AUDIT_ENABLED == 0 ]]; then
+        audit_status=inactive
+    elif publish_loader_audit "$audit_local_dir" "$audit_dir" "$case_name" "$epoch"; then
         audit_status=submitted
     else
         audit_status=publish-failed

@@ -266,6 +266,8 @@ run_case() {
         GGML_EXPERT_ROUTER_OBSERVATION="$ROUTER_TOPK"
     )
     local -a cuda_observation_env=()
+    local -a cuda_provenance_env=()
+    local -a loader_audit_env=()
     mkdir -p "$case_dir/logs"
     ACTIVE_CASE=$case_name
     ACTIVE_EPOCH=0
@@ -289,10 +291,12 @@ run_case() {
     epoch=${BASH_REMATCH[1]}
     ACTIVE_EPOCH=$epoch
     case_policy_env+=(CXL_CUDA_OBSERVATION_CASE_EPOCH="$epoch")
-    audit_local_dir=/tmp/kimi-loader-audit-$case_name-$epoch
-    mkdir "$audit_local_dir"
     if [[ $DETAILED_LOGS == 1 ]]; then
+        audit_local_dir=/tmp/kimi-loader-audit-$case_name-$epoch
+        mkdir "$audit_local_dir"
+        loader_audit_env=(LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir")
         cuda_observation_env=(CXL_CUDA_OBSERVATION_LOG="$case_dir/logs/$case_name.cuda-observation.log")
+        cuda_provenance_env=(CXL_CUDA_API_PROVENANCE=1)
     fi
     emit_lifecycle case case_begin_acknowledged pass "$case_name" "$epoch"
 
@@ -300,8 +304,9 @@ run_case() {
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
+        "${loader_audit_env[@]}" \
         "${cuda_observation_env[@]}" \
+        "${cuda_provenance_env[@]}" \
         "${case_policy_env[@]}" \
         LLAMA_PERF_EVENTS=1 GGML_EXPERT_OBSERVATION=1 \
         GGML_EXPERT_OBSERVATION_DETAILS="$DETAILED_LOGS" GGML_TOKEN_OBSERVATION=1 \
@@ -323,7 +328,9 @@ run_case() {
     application_exit=$?
     set -e
     emit_lifecycle case benchmark_process_exited complete "$case_name" "$epoch" "exit=$application_exit"
-    if publish_loader_audit "$audit_local_dir" "$audit_dir" "$case_name" "$epoch"; then
+    if [[ $DETAILED_LOGS == 0 ]]; then
+        audit_status=inactive
+    elif publish_loader_audit "$audit_local_dir" "$audit_dir" "$case_name" "$epoch"; then
         audit_status=submitted
     else
         audit_status=publish-failed

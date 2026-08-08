@@ -266,6 +266,7 @@ run_case() {
         GGML_EXPERT_ROUTER_OBSERVATION="$ROUTER_TOPK"
     )
     local -a cuda_observation_env=()
+    local -a cuda_provenance_env=()
     mkdir -p "$case_dir/logs"
     ACTIVE_CASE=$case_name
     ACTIVE_EPOCH=0
@@ -293,6 +294,7 @@ run_case() {
     mkdir "$audit_local_dir"
     if [[ $DETAILED_LOGS == 1 ]]; then
         cuda_observation_env=(CXL_CUDA_OBSERVATION_LOG="$case_dir/logs/$case_name.cuda-observation.log")
+        cuda_provenance_env=(CXL_CUDA_API_PROVENANCE=1)
     fi
     emit_lifecycle case case_begin_acknowledged pass "$case_name" "$epoch"
 
@@ -300,8 +302,9 @@ run_case() {
     set +e
     env \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" CXL_CUDA_API_PROVENANCE=1 \
+        LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$audit_local_dir" \
         "${cuda_observation_env[@]}" \
+        "${cuda_provenance_env[@]}" \
         "${case_policy_env[@]}" \
         LLAMA_PERF_EVENTS=1 GGML_EXPERT_OBSERVATION=1 \
         GGML_EXPERT_OBSERVATION_DETAILS="$DETAILED_LOGS" GGML_TOKEN_OBSERVATION=1 \

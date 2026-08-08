@@ -74,7 +74,7 @@ opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`d
 
 `manifests/fixed-1p5b-matched-profile.json`把固定1.5B的guest执行机制放入同一个可重建builder。artifact包含tracked workload、case control、llama和动态库，不包含模型、prompt、采样参数或stdout oracle。运行时由cxl-lab只读挂载`fixed-1p5b-model`，并在`paired-run/run-contract.json`中一次性提供模型文件名、prompt、`n_predict`、`ctx`、threads、GPU layers、temperature、seed和oracle identity。kernel cmdline只提供`cxl_fixed_binding`；cxl-lab从同一个run binding派生cmdline和QEMU case binding，workload从run contract读取并用该值建立case epoch。profile、artifact contract、builder、verifier和publisher继续使用现有component lifecycle。
 
-该run contract可以分别声明两个guest诊断producer。`observation.guest_process_maps=true`使固定workload在等待`llama-completion`之前保存其PID、`/proc/<pid>/exe`的文件身份和原始`/proc/<pid>/maps`。`observation.guest_cuda_calls=true`使guest shim把每条CUDA命令的进入、返回、guest monotonic duration和状态轮询次数先写入guest `/tmp`，模型结束后一次复制到`paired-run/observations/guest-cuda-calls.log`供host collector读取；高频事件不经过串口。两个字段默认关闭，互不推导；它们不控制QEMU或Concordia日志，也不能由configured identity替代实际producer。
+该run contract可以分别声明两个guest诊断producer。`observation.guest_process_maps=true`使固定workload在等待`llama-completion`之前保存其PID、`/proc/<pid>/exe`的文件身份和原始`/proc/<pid>/maps`。`observation.guest_cuda_calls=true`使guest shim把每条CUDA命令的进入、返回、guest monotonic duration和状态轮询次数先写入guest `/tmp`，模型结束后一次复制到`paired-run/observations/guest-cuda-calls.log`供host collector读取，并控制CUDA caller provenance。loader audit继续独立启用，以便单变量验证provenance关闭后的数值正确性。两个字段默认关闭，互不推导；它们不控制QEMU或Concordia日志，也不能由configured identity替代实际producer。
 
 ## Correctness Boundary
 

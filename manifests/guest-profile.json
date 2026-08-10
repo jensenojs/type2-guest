@@ -104,7 +104,7 @@
     },
     "llama-cpp": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/llama-cpp.git",
-      "control_commit": "77923c50238f7d2927cbf12e26062275efe59290",
+      "control_commit": "565dbf8b553052f6d4f56717a504d2abcae29984",
       "manifest_path": "manifests/artifacts/llama-cpp.json",
       "artifact": {
         "manifest_sha256": "2190e261eb657fdf5ab564d0d69b213fb429c047eb711144bcce1b26cf6f01d5",

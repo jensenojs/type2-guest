@@ -1,8 +1,8 @@
 {
-  "archive_sha256": "012ab52c6d91ec79de3bb2bc6ea680e86b6329dfeffeb06ca65efabee3442162",
-  "digest": "sha256:f14b7ca195e4b7b2cfc30897dbdc2a64d9caeb3aee602fe6cf5990f8ee4da4f6",
-  "manifest_sha256": "37e1c4446cfda40e5c64c5f73bd343122c939200f39d201f77d86190beb1e0df",
-  "profile_sha256": "7f5c6a4716c3f27e49fe9178b2d755a66a9bfa5acfecb26a213c1e0947c4cc59",
+  "archive_sha256": "bb42c4e62802f9feee55eb1440be0d6bc617781c93509a03e128e5837e711849",
+  "digest": "sha256:a2fba7a5264849612ff08cd5b977b088813351754bfd3904499a618991e7c3f0",
+  "manifest_sha256": "4a523ed014d6891f8dc530735fd63843b722c2aab4f6b6a49e0e505b5d45b4cd",
+  "profile_sha256": "7c3a2f665d6f1e567bd89d9e73913bd3649ee89461f63e40519237502b36b34e",
   "repository": "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-tiny-guest",
-  "source_commit": "f69babd5a1f7520e7388f1fe3af768a02b65085e"
+  "source_commit": "384ef9310dccc9bc8c5e826c702584caf20453d3"
 }

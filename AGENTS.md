@@ -44,6 +44,8 @@ CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2
 
 可重建guest的当前输入由`manifests/guest-profile.json`拥有。它绑定正式kernel与CXLMemSim artifact的控制commit和完整OCI身份、固定toolchain userland、tracked init、单一workload和两文件输出shape。`scripts/materialize_inputs.sh`调用每个输入组件自己的fresh-pull入口；本仓不重新解释上游payload。
 
+每个`inputs.<name>`的`control_commit`拥有descriptor与artifact contract，`artifact`固定digest、source commit及SHA256事实。`materialize_inputs.sh`要求该提交中的in-repo descriptor与profile artifact逐字段相等；`pull_guest.sh`再要求OCI manifest的`build.toolchain_image`等于当前artifact contract。前者阻止控制声明漂移，后者阻止不同工具链烘焙的guest进入恢复链。run manifest只选择运行输入，不能替换已写入guest的shim、llama或动态库；这些组件变更必须repin profile并重建guest。相关失败链与终审签署见[`cxl-lab/docs/evidence`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/kimi-same-vm-paired-acceptance-v4-cnb-a2o-1jvlac414.md)。
+
 profile可额外声明`source_files`。每项把已声明input的`artifact.source_commit`中的一个相对文件或目录，按显式`install_path`提取到materialized输入的`source/`下，并把逐文件SHA256写入`materialization.json`。tiny profile用它取得GGML trigger源码和冻结llama的公开头文件，再由`build_guest.sh`链接同一profile已经materialize的GGML DSO。这样编译来源、头文件和运行库都能回指到同一组component identity；builder不读取本机checkout。
 
 `manifests/inputs.json`只保留两类历史事实：

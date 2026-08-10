@@ -117,6 +117,24 @@ cxl-lab current run manifest
 
 这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile打包模型无关的CUDA/cuBLAS probe，并从profile冻结的CXLMemSim source commit和llama source commit提取GGML trigger源码与公开头文件，在组装时链接该profile的exact GGML DSO。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
 
+## guest profile 的身份合同
+
+`guest-profile.json`拥有进入guest文件图的组件身份。每个`inputs.<name>`同时声明控制仓身份和制品身份：`control_commit`固定含descriptor与artifact contract的提交，`artifact`固定repository、digest、source commit及各SHA256事实。
+
+两道独立闸门让这个声明不能只停留在run侧：
+
+```text
+materialize_inputs.sh
+  → control_commit中的in-repo descriptor与profile artifact逐字段相等
+
+pull_guest.sh
+  → OCI制品内manifest.build.toolchain_image与当前artifact contract相等
+```
+
+第一道闸门拒绝控制仓声明与profile漂移；第二道闸门拒绝由不同工具链烘焙出的guest。run manifest声明的组件身份只决定运行任务的输入，不能替换已经写入initramfs的shim、llama或其动态库。变更这些组件时，必须先repin guest profile，再重建并发布guest，最后让run引用新的guest制品。
+
+2026-08-10的工具链GC事故曾两次暴露这条边界：只替换run侧组件制品没有改变guest内旧字节；profile repin后重新构建的guest才进入终审通过链。失败链和终审签署见[`cxl-lab/docs/evidence`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/kimi-same-vm-paired-acceptance-v4-cnb-a2o-1jvlac414.md)。
+
 ## C_init、C_ggml 与 C_tiny 怎样缩小下一轮 Kimi 的未知量
 
 早期tiny guest已经能加载`libcublas_create_probe.so`和`libtiny_cuda.so`，因此可以覆盖cuBLAS初始化与基础BAR2计算。它没有任何程序把正式`libggml-cuda.so.0`的公开图送入guest CUDA runtime。profile中虽然已经安装`libggml-base.so.0`和`libggml-cuda.so.0`，但没有GGML trigger源码、`ggml/include`、`libggml.so.0`或编译产物；原builder只复制profile列出的文件和已有ELF的`ldd`闭包。

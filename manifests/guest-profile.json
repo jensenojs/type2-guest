@@ -78,7 +78,7 @@
     },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
-      "control_commit": "467df9b25816aac1123ff6ee4ab7d30f0877c003",
+      "control_commit": "6c56ec6dd21105f0dfcdd18847700381b7bb81bc",
       "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
       "artifact": {
         "source_commit": "0bf9415407e39a2376f49f66ce3026c5efa9a1b2",

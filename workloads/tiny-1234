@@ -99,7 +99,7 @@ if [[ $cxl_mem_active_gate == 1 ]]; then
         finish 1
     }
     if /bin/cxl-mem-active-gate; then
-        printf '%s\n' 'cxl_mem_active_gate=pass'
+        :
     else
         gate_exit=$?
         printf 'cxl_mem_active_gate=fail rc=%s\n' "$gate_exit" >&2

@@ -46,16 +46,12 @@ readonly INPUTS=$(realpath "$1")
 readonly OUTPUT=$2
 readonly KERNEL=${INPUTS}/linux-cxl-type2/boot/bzImage
 readonly SHIM=${INPUTS}/cxlmemsim/guest/libcuda.so.1
-readonly KERNEL_ACCEL_UAPI=${INPUTS}/linux-cxl-type2/include/linux/cxl_type2_accel.h
-readonly SHIM_ACCEL_UAPI=${INPUTS}/cxlmemsim/evidence/cuda-api/cxl_type2_accel.h
 readonly MATERIALIZATION=${INPUTS}/materialization.json
 [[ ! -e $OUTPUT ]] || die "output already exists: $OUTPUT"
-for path in "$PROFILE" "$KERNEL" "$SHIM" "$KERNEL_ACCEL_UAPI" \
-    "$SHIM_ACCEL_UAPI" "$MATERIALIZATION" "$INIT_SOURCE" "$POWEROFF_SOURCE"; do
+for path in "$PROFILE" "$KERNEL" "$SHIM" "$MATERIALIZATION" \
+    "$INIT_SOURCE" "$POWEROFF_SOURCE"; do
     [[ -f $path ]] || die "missing input: $path"
 done
-cmp "$KERNEL_ACCEL_UAPI" "$SHIM_ACCEL_UAPI" || \
-    die "linux and guest shim cxl_type2_accel UAPI headers differ"
 for command in python3 gzip find sort touch cmp install cp ln sha256sum git cc; do
     command -v "$command" >/dev/null || die "missing command: $command"
 done

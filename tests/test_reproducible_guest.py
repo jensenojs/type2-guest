@@ -38,6 +38,15 @@ class ReproducibleGuestContract(unittest.TestCase):
             contract["artifact_repository"],
             "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-tiny-guest",
         )
+        self.assertEqual(
+            contract["development_execution"],
+            {
+                "entrypoint": "scripts/run_local_component.sh",
+                "profile": "manifests/tiny-1234-profile.json",
+                "inputs": ["materialized", "cxlagent"],
+                "output_manifest": "component/outputs/guest/guest-build-manifest.json",
+            },
+        )
         self.assertEqual(profile["workload"]["name"], "tiny-1234")
         self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2", "llama-cpp"})
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}

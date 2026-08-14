@@ -65,28 +65,28 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "02e47b4aa2ec730b91dfefd64b4cc16729f57968",
+      "control_commit": "50af5c66fc8774942b1b029c3e0d67b30b34101c",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
-        "manifest_sha256": "8b5ae3bf2aeb1d1aeceabe2e5a7078faa4df21ee9b99aec1172ecb1d285e0400",
-        "profile_sha256": "0b1f1b58d86520cf9967a4a8e6e5617c7f2b69b2e7d2137b97cef2906610231e",
-        "source_commit": "5002ae57144a4e8a7c7d23f2e4b68b62d9af9a68",
+        "archive_sha256": "3e89587f656302f6a2137bd4498a7151670a255f621b7c5541031e0685225bc6",
+        "source_commit": "a2ec480893758be09578aabd6b920b953c027eeb",
         "repository": "docker.cnb.cool/gevico.online/jensen/concordia",
-        "archive_sha256": "426c4a6f01f7d2b3540870cfe44b4d170c3248674cc4973162f5e444ffb3ae44",
-        "digest": "sha256:f61cca09dccec6d7dfa5e48a88cf039679b4e4129f40f0410281fe40ec559ac0"
+        "digest": "sha256:7cd48611c295c384ecd732d291b9e1efc69a5d17686e31776be8a5889089adb1",
+        "manifest_sha256": "41811b92938e0947514314002c3da7429f89bfb8357cd7adfb110f1786d5766c",
+        "profile_sha256": "0b1f1b58d86520cf9967a4a8e6e5617c7f2b69b2e7d2137b97cef2906610231e"
       }
     },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
-      "control_commit": "b268e195b4f732c7634eebf3b0d4ab7c4ccd144a",
+      "control_commit": "85d6ca0e278ca76144e3687f28f54c9fa2170e7f",
       "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
       "artifact": {
+        "archive_sha256": "100a604d1ef1e283babcaddca6d6a76eb4d1db63d8bd6389b0fc4f244f267546",
+        "source_commit": "9009556bda37bbb0c61e9cd59809f46aaa54c78e",
         "repository": "docker.cnb.cool/gevico.online/jensen/linux-cxl-type2",
-        "source_commit": "33fe7c3c1d0fe91164ee0caa217cd9d1349cc87d",
-        "manifest_sha256": "ed1a103ef9260ef2b4ddfab1c225a579ebce848b88bc65aff58282f6394f7bb3",
-        "profile_sha256": "c38a4983601109599a3573eb0bca84ef2a4ab675d6e18c2b2664ee1de81ad6bf",
-        "digest": "sha256:cede52685a0063d3df593fc5fab4a30aaadb4a9ce46629d276eea8600a6b49d0",
-        "archive_sha256": "ae4ee5eda5990182a6670c4c9e28830080e9ee50a4a3e6b61715d638595673fa"
+        "digest": "sha256:efd4b220b8d2da97cfe3dc839665eb136b03b8da87dfcfd66dfce531fa55e32b",
+        "manifest_sha256": "922f412275ce6b5474801daaceac3b0f57de94c57ca9bcb22c4714701364714d",
+        "profile_sha256": "fbdfedfffd22c4fdaa0837521d7698f5b2e71d7e4a711503a16d3b7d32aba923"
       }
     },
     "cxlmemsim": {

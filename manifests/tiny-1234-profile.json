@@ -99,15 +99,15 @@
     },
     "linux-cxl-type2": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/linux-cxl-type2.git",
-      "control_commit": "b268e195b4f732c7634eebf3b0d4ab7c4ccd144a",
+      "control_commit": "85d6ca0e278ca76144e3687f28f54c9fa2170e7f",
       "manifest_path": "manifests/artifacts/linux-cxl-type2.json",
       "artifact": {
+        "archive_sha256": "100a604d1ef1e283babcaddca6d6a76eb4d1db63d8bd6389b0fc4f244f267546",
+        "source_commit": "9009556bda37bbb0c61e9cd59809f46aaa54c78e",
         "repository": "docker.cnb.cool/gevico.online/jensen/linux-cxl-type2",
-        "source_commit": "33fe7c3c1d0fe91164ee0caa217cd9d1349cc87d",
-        "manifest_sha256": "ed1a103ef9260ef2b4ddfab1c225a579ebce848b88bc65aff58282f6394f7bb3",
-        "profile_sha256": "c38a4983601109599a3573eb0bca84ef2a4ab675d6e18c2b2664ee1de81ad6bf",
-        "digest": "sha256:cede52685a0063d3df593fc5fab4a30aaadb4a9ce46629d276eea8600a6b49d0",
-        "archive_sha256": "ae4ee5eda5990182a6670c4c9e28830080e9ee50a4a3e6b61715d638595673fa"
+        "digest": "sha256:efd4b220b8d2da97cfe3dc839665eb136b03b8da87dfcfd66dfce531fa55e32b",
+        "manifest_sha256": "922f412275ce6b5474801daaceac3b0f57de94c57ca9bcb22c4714701364714d",
+        "profile_sha256": "fbdfedfffd22c4fdaa0837521d7698f5b2e71d7e4a711503a16d3b7d32aba923"
       }
     }
   },

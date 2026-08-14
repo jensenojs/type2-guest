@@ -91,8 +91,14 @@ if not isinstance(oracle["stdout_sha256"], str) or re.fullmatch(r"[0-9a-f]{64}",
     raise SystemExit("oracle stdout_sha256 must be lowercase SHA256")
 
 data_route = contract["data_route"]
-if set(data_route) != {"htod"} or not isinstance(data_route["htod"], dict):
-    raise SystemExit("data_route must contain only htod")
+if set(data_route) != {"cuda_direct_placement", "cuda_direct_source", "htod"}:
+    raise SystemExit("data_route has unexpected fields")
+if not isinstance(data_route["cuda_direct_placement"], bool):
+    raise SystemExit("cuda_direct_placement must be boolean")
+if not isinstance(data_route["cuda_direct_source"], bool):
+    raise SystemExit("cuda_direct_source must be boolean")
+if not isinstance(data_route["htod"], dict):
+    raise SystemExit("data_route htod must be an object")
 htod = data_route["htod"]
 mode = htod.get("mode")
 expected_htod = {"mode"} if mode == "disabled" else {

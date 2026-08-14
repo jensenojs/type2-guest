@@ -527,10 +527,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('KIMI_TPS_CASES="$case_name"', workload)
         self.assertIn("KIMI_TPS_BUILD_ZLUDA=0", workload)
         self.assertIn('GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"', workload)
-        self.assertIn(
-            'GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$MOE_RESIDENT_SLOTS"',
-            workload,
-        )
+        self.assertNotIn("GGML_CUDA_SELECTED_MOE_CACHE_SLOTS", workload)
         self.assertIn('GGML_CUDA_BATCH_COPY="$CUDA_BATCH_COPY"', workload)
         self.assertIn('CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"', workload)
         self.assertIn(
@@ -538,7 +535,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             workload,
         )
         self.assertIn('case_policy_env+=(CXL_CUDA_OBSERVATION_CASE_EPOCH="$epoch")', workload)
-        self.assertIn('str(b["moe_resident_slots"])', workload)
+        self.assertNotIn('str(b["moe_resident_slots"])', workload)
         self.assertIn('"1" if b["cuda_batch_copy"] else "0"', workload)
         self.assertIn('"1" if b["cuda_direct_source"] else "0"', workload)
         self.assertIn('str(b["direct_source_cache_bytes"])', workload)
@@ -546,7 +543,6 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertNotIn('b.get("cuda_batch_copy"', workload)
         self.assertIn('raise SystemExit("missing benchmark field: "', workload)
         self.assertIn('raise SystemExit(f"benchmark field {field} must be boolean")', workload)
-        self.assertIn('raise SystemExit("benchmark field moe_resident_slots must be an integer")', workload)
         self.assertIn('[[ $CUDA_GRAPHS == 1 ]]', workload)
         self.assertIn('[[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_BATCH_COPY == 1 ]]', workload)
         self.assertIn('"${case_policy_env[@]}"', workload)

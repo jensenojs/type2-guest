@@ -79,15 +79,13 @@ if profile is not None:
         raise SystemExit("invalid process profile")
     if type(profile["router_topk"]) is not bool:
         raise SystemExit("profile router_topk must be boolean")
-required_benchmark_fields=("moe_resident_slots","cuda_batch_copy","cuda_direct_source","direct_source_cache_bytes","cuda_graphs")
+required_benchmark_fields=("cuda_batch_copy","cuda_direct_source","direct_source_cache_bytes","cuda_graphs")
 missing=[field for field in required_benchmark_fields if field not in b]
 if missing:
     raise SystemExit("missing benchmark field: " + ", ".join(missing))
 for field in ("cuda_batch_copy","cuda_direct_source","cuda_graphs"):
     if type(b[field]) is not bool:
         raise SystemExit(f"benchmark field {field} must be boolean")
-if type(b["moe_resident_slots"]) is not int:
-    raise SystemExit("benchmark field moe_resident_slots must be an integer")
 if type(b["direct_source_cache_bytes"]) is not int or b["direct_source_cache_bytes"] < 0:
     raise SystemExit("benchmark field direct_source_cache_bytes must be a non-negative integer")
 if b["direct_source_cache_bytes"] and not b["cuda_direct_source"]:
@@ -110,7 +108,7 @@ values=[
      "fit": b["fit"],
      "n_gpu_layers": b["n_gpu_layers"],
      "tensor_buffer_overrides": b["tensor_buffer_overrides"],
- }, separators=(",", ":")),str(b["moe_resident_slots"]),
+ }, separators=(",", ":")),
  "1" if b["cuda_batch_copy"] else "0",
  "1" if b["cuda_direct_source"] else "0",
  str(b["direct_source_cache_bytes"]),
@@ -127,30 +125,27 @@ open(sys.argv[2],"wb").write("\0".join(values).encode()+b"\0")
 PY
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-(( ${#fields[@]} >= 27 && ${#fields[@]} <= 28 )) || die "unexpected run contract projection"
+(( ${#fields[@]} >= 26 && ${#fields[@]} <= 27 )) || die "unexpected run contract projection"
 
 readonly PROTOCOL=${fields[0]} BINDING=${fields[1]} MODEL_PREFIX=${fields[2]}
 readonly ENTRYPOINT=${fields[3]} USER_PROMPT=${fields[4]} SYSTEM_PROMPT=${fields[5]}
 readonly THREADS=${fields[6]} CTX_SIZE=${fields[7]} N_PREDICT=${fields[8]}
 readonly TEMP=${fields[9]} SEED=${fields[10]} TENSOR_PLACEMENT_JSON=${fields[11]}
-readonly MOE_RESIDENT_SLOTS=${fields[12]}
-readonly CUDA_BATCH_COPY=${fields[13]}
-readonly CUDA_DIRECT_SOURCE=${fields[14]}
-readonly DIRECT_SOURCE_CACHE_BYTES=${fields[15]}
-readonly CUDA_GRAPHS=${fields[16]}
-readonly FIRST_TOKEN_NUMERIC=${fields[17]}
-readonly DETAILED_LOGS=${fields[18]}
-readonly CUDA_API_PROVENANCE=${fields[19]}
-readonly LOADER_AUDIT_ENABLED=${fields[20]}
-readonly ROUTER_TOPK=${fields[21]}
+readonly CUDA_BATCH_COPY=${fields[12]}
+readonly CUDA_DIRECT_SOURCE=${fields[13]}
+readonly DIRECT_SOURCE_CACHE_BYTES=${fields[14]}
+readonly CUDA_GRAPHS=${fields[15]}
+readonly FIRST_TOKEN_NUMERIC=${fields[16]}
+readonly DETAILED_LOGS=${fields[17]}
+readonly CUDA_API_PROVENANCE=${fields[18]}
+readonly LOADER_AUDIT_ENABLED=${fields[19]}
+readonly ROUTER_TOPK=${fields[20]}
 readonly HTOD_ROUTE_MODE=${fields[-4]} HTOD_ROUTE_MIN_BYTES=${fields[-3]}
 readonly HTOD_ROUTE_PREFIX_BYTES=${fields[-2]} HTOD_ROUTE_TOTAL_BYTES=${fields[-1]}
-CASE_ORDER=("${fields[@]:22:${#fields[@]}-26}")
+CASE_ORDER=("${fields[@]:21:${#fields[@]}-25}")
 readonly -a CASE_ORDER
 [[ $PROTOCOL == 1 ]] || die "unsupported paired protocol: $PROTOCOL"
 [[ $ENTRYPOINT == bench/kimi_k26_tps/run_kimi_k26_tps.sh ]] || die "unexpected benchmark entrypoint"
-[[ $MOE_RESIDENT_SLOTS =~ ^[0-9]+$ && $MOE_RESIDENT_SLOTS -ge 8 ]] ||
-    die "invalid selected MoE resident capacity"
 [[ $CUDA_BATCH_COPY == 0 || $CUDA_BATCH_COPY == 1 ]] || die "invalid CUDA batch-copy policy"
 [[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_DIRECT_SOURCE == 1 ]] || die "invalid CUDA direct-source policy"
 [[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_BATCH_COPY == 1 ]] || die "CUDA direct source requires batch copy"
@@ -265,7 +260,6 @@ run_case() {
     local begin_ack epoch application_exit end_ack end_rc core_pattern core_path core_count
     local audit_dir audit_local_dir audit_status
     local -a case_policy_env=(
-        GGML_CUDA_SELECTED_MOE_CACHE_SLOTS="$MOE_RESIDENT_SLOTS"
         GGML_CUDA_BATCH_COPY="$CUDA_BATCH_COPY"
         CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"
         CXL_CUDA_DIRECT_SOURCE_CACHE_BYTES="$DIRECT_SOURCE_CACHE_BYTES"

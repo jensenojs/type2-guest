@@ -117,6 +117,43 @@ cxl-lab current run manifest
 
 这里存在两种guest profile。Kimi profile打包正式llama workload；tiny profile打包模型无关的CUDA/cuBLAS probe，并从profile冻结的CXLMemSim source commit和llama source commit提取GGML trigger源码与公开头文件，在组装时链接该profile的exact GGML DSO。两者复用组装器，输入文件图和输出digest相互独立。具体输入以[`manifests/guest-profile.json`](manifests/guest-profile.json)和[`manifests/tiny-1234-profile.json`](manifests/tiny-1234-profile.json)为准。
 
+## 本地级联组装
+
+本地开发与CNB使用同一个组装器。上游在本地以`execution.json`交接，在CNB以OCI fresh-pull目录交接；两者到达type2-guest时都必须具有经过验证的manifest与payload，组装脚本不关心来源名称。
+
+```text
+guest profile
+  + linux component execution
+  + cxlmemsim component execution
+  + llama component execution
+                    |
+                    v
+       compose_component_inputs.py ----------+
+                                             |
+cxlagent component output -------------------+-- run_local_component.sh
+                                               |
+                                               v
+                                  guest manifest + bzImage + initrd
+                                               |
+                                               | type2-guest execution.json
+                                               v
+qemu execution + concordia execution + cxlmemsim server execution
+                                               |
+                                               v
+                              cxl-lab workspace compose -> InputSet
+                                               |
+                                               v
+                                      experiment compose/run/collect
+```
+
+[`cxl-lab workspace run-component`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/workspace/AGENTS.md)会对合同声明的`--input-execution NAME=execution.json`重新核对terminal manifest后再挂载payload。调用者不需要也不允许从execution中手抄宿主payload路径。
+
+本仓[`type2-tiny-guest-artifact-contract.json`](manifests/type2-tiny-guest-artifact-contract.json)与[`type2-fixed-1p5b-guest-artifact-contract.json`](manifests/type2-fixed-1p5b-guest-artifact-contract.json)声明[`scripts/run_local_component.sh`](scripts/run_local_component.sh)和四个输入：`linux-cxl-type2`、`cxlmemsim`、`llama-cpp`与`cxlagent`。前三个输入由[`scripts/compose_component_inputs.py`](scripts/compose_component_inputs.py)消费各自terminal manifest与payload；上游identity变化只使依赖它的guest execution失效。调用者不能用手工payload路径绕过terminal状态与manifest复验。
+
+`--execution-root`必须是不存在的绝对路径，`--cache-root`必须已经存在；当前合同没有持久native build tree，cache只服务组装过程中可复用的编译对象。完整参数以从`cxl-lab`执行的`uv run python scripts/harness.py workspace run-component --help`为准。
+
+组装成功证明四个声明输入形成了可验证的guest文件图。它不证明QEMU启动、Type-2 discovery、CUDA数值、Kimi correctness或TPS。合同声明的execution缺失、失败或不完整时，workspace owner在启动组装容器前直接失败，不选择旧pass、不搜索宿主文件、不自动改用OCI。
+
 ## guest profile 的身份合同
 
 `guest-profile.json`拥有进入guest文件图的组件身份。每个`inputs.<name>`同时声明控制仓身份和制品身份：`control_commit`固定含descriptor与artifact contract的提交，`artifact`固定repository、digest、source commit及各SHA256事实。

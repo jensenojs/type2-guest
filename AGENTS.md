@@ -55,6 +55,25 @@ profile可额外声明`source_files`。每项把已声明input的`artifact.sourc
 
 opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`docs/evidence/`记录。不得从本地build目录猜测其构造输入，也不得把本地文件存在传播成CNB可恢复。
 
+## Development Assembly Boundary
+
+artifact contract中的`development_execution`让cxl-lab调用本仓唯一的`run_local_component.sh`。合同分别接收`linux-cxl-type2`、`cxlmemsim`、`llama-cpp`和`cxlagent`。前三个输入必须是terminal component output；`compose_component_inputs.py`复验manifest、source identity和完整payload文件图后生成effective profile与materialization。CXLAgent继续按自己的package manifest复验并合入同一个输入树。本仓不得让调用者手抄payload路径来伪造这条级联。
+
+```text
+linux execution + cxlmemsim execution + llama execution
+                         |
+                         v
+              compose_component_inputs.py
+                         |
+cxlagent component-output ---------------------+
+                                                v
+                             build_guest.sh -> verify_guest.sh
+  -> guest component-output
+  -> cxl-lab InputSet
+```
+
+上游source、manifest、profile或payload identity改变时，本次assembly identity必须改变；未变化的上游输出保持可复用。合同声明的失败或不完整execution直接拒绝，禁止选择旧pass、宿主文件、默认路径或另一个container runtime。当前guest contract没有`incremental_build`，每个execution重新生成guest输出；`--cache-root`只复用显式编译缓存。
+
 ## Build Boundary
 
 `scripts/build_guest.sh`只接受已经按profile materialize的输入目录和空输出目录。它执行：

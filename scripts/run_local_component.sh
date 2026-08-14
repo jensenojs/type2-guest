@@ -46,7 +46,7 @@ readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly OUTPUT=$execution_root/outputs/guest
 readonly COMPOSED=$execution_root/inputs
 readonly EFFECTIVE_PROFILE=$execution_root/effective-profile.json
-mkdir -p "$COMPOSED" "$execution_root/outputs"
+mkdir -p "$execution_root/outputs"
 python3 "$ROOT/scripts/compose_component_inputs.py" compose \
     --profile "$profile" \
     --component "linux-cxl-type2=$linux_cxl_type2" \

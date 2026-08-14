@@ -197,7 +197,7 @@ build_guest.sh
   -> /bin/ggml-flash-attn-ext-trigger in initrd
 ```
 
-`materialize_inputs.sh`以每个input的`artifact.source_commit`执行`git archive`，把每个抽取文件的路径、大小和SHA256写进`materialization.json`。`build_guest.sh`重新核对profile hash、source commit、路径、大小和SHA256后才编译；`verify_guest.sh`要求声明的trigger实际存在于解包后的initrd。这样guest运行时不会依赖某个未声明的主机checkout或头文件目录。
+`materialize_inputs.sh`从已经fresh-pull并按producer manifest验证的component payload复制`source_files`，把producer source commit以及每个复制文件的路径、大小和SHA256写进`materialization.json`。本地development assembly使用同一个`compose_component_inputs.py`选择和复制这些成员。`build_guest.sh`重新核对profile hash、source commit、路径、大小和SHA256后才编译；`verify_guest.sh`要求声明的trigger实际存在于解包后的initrd。这样guest运行时不会依赖某个未声明的主机checkout或头文件目录。
 
 运行任务在同一case epoch中保持以下顺序：
 

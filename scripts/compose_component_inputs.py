@@ -184,6 +184,30 @@ def materialize_source_files(
     return result
 
 
+def materialize_official_source_files(
+    profile_path: Path, inputs: Path, output: Path
+) -> list[dict[str, object]]:
+    profile = json.loads(profile_path.read_text())
+    identities: dict[str, object] = {}
+    payloads: dict[str, Path] = {}
+    for name, consumer in sorted(profile["inputs"].items()):
+        payload = inputs / name
+        if not payload.is_dir() or payload.is_symlink():
+            fail(f"materialized component payload must be a real directory: {name}")
+        artifact = consumer.get("artifact")
+        if not isinstance(artifact, dict):
+            fail(f"profile input has no artifact identity: {name}")
+        commit = artifact.get("source_commit")
+        if not isinstance(commit, str) or len(commit) != 40 or any(c not in HEX for c in commit):
+            fail(f"profile input has invalid artifact source commit: {name}")
+        payloads[name] = payload
+        identities[name] = {
+            "source_commit": commit,
+            "manifest": {"files": file_facts(payload)},
+        }
+    return materialize_source_files(source_file_plan(profile, identities), payloads, output, identities)
+
+
 def parse_binding(value: str) -> tuple[str, Path]:
     name, separator, raw_path = value.partition("=")
     if not separator or not name or not raw_path or "/" in name or name in {".", ".."}:
@@ -269,6 +293,10 @@ def main() -> None:
     adopt_parser.add_argument("--payload", type=Path, required=True)
     adopt_parser.add_argument("--guest-manifest", type=Path, required=True)
     adopt_parser.add_argument("--output", type=Path, required=True)
+    sources_parser = subparsers.add_parser("materialize-sources")
+    sources_parser.add_argument("--profile", type=Path, required=True)
+    sources_parser.add_argument("--inputs", type=Path, required=True)
+    sources_parser.add_argument("--facts-out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "compose":
         compose(
@@ -277,13 +305,23 @@ def main() -> None:
             args.output.resolve(),
             args.effective_profile.resolve(),
         )
-    else:
+    elif args.command == "adopt":
         adopt(
             args.component,
             args.payload.resolve(strict=True),
             args.guest_manifest.resolve(strict=True),
             args.output.resolve(),
         )
+    else:
+        facts_out = args.facts_out.resolve()
+        if facts_out.exists() or facts_out.is_symlink():
+            fail(f"source facts output already exists: {facts_out}")
+        facts = materialize_official_source_files(
+            args.profile.resolve(strict=True),
+            args.inputs.resolve(strict=True),
+            args.inputs.resolve(strict=True),
+        )
+        facts_out.write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

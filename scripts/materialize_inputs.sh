@@ -258,14 +258,13 @@ import json, sys
 p=json.load(open(sys.argv[1]))
 for name in sorted(p["inputs"]):
     value=p["inputs"][name]
-    needs_source = any(item["input"] == name for item in p.get("source_files", []))
-    print("\t".join((name,value["control_repository"],value["control_commit"],value["manifest_path"],str(int(needs_source)))))
+    print("\t".join((name,value["control_repository"],value["control_commit"],value["manifest_path"])))
 PY
 )
 
 if [[ -z $reuse_materialized ]]; then
 for row in "${components[@]}"; do
-    IFS=$'\t' read -r name repository commit manifest_path needs_source <<<"$row"
+    IFS=$'\t' read -r name repository commit manifest_path <<<"$row"
     source_dir=${WORK}/sources/${name}
     output_dir=${OUTPUT}/${name}
     pull_work=${WORK}/pulls/${name}
@@ -305,9 +304,6 @@ for row in "${components[@]}"; do
         fi
         flock -u "$cache_lock_fd"
         exec {cache_lock_fd}>&-
-        if [[ $needs_source == 1 ]]; then
-            ensure_component_source "$name" "$repository" "$commit" "$manifest_path" "$source_dir"
-        fi
     else
         ensure_component_source "$name" "$repository" "$commit" "$manifest_path" "$source_dir"
         (
@@ -320,69 +316,9 @@ for row in "${components[@]}"; do
     fi
 done
 
-# A guest executable that links an exact component library may also need a small
-# amount of source-owned build input.  The profile declares each file or tree,
-# its owning component and its destination under OUTPUT/source.  Extracting it
-# from artifact.source_commit keeps headers and trigger source bound to the
-# same bytes that produced the consumed component, rather than borrowing a
-# host checkout or a different branch.
-mapfile -t source_files < <(python3 - "$PROFILE" <<'PY'
-import json, pathlib, sys
-
-profile = json.load(open(sys.argv[1]))
-for item in profile.get("source_files", []):
-    if set(item) != {"input", "path", "install_path"}:
-        raise SystemExit("source_files entry must contain input, path and install_path")
-    name, source, destination = item["input"], pathlib.PurePosixPath(item["path"]), pathlib.PurePosixPath(item["install_path"])
-    if name not in profile["inputs"]:
-        raise SystemExit(f"source_files input is not a profile input: {name}")
-    if source.is_absolute() or destination.is_absolute() or ".." in source.parts or ".." in destination.parts:
-        raise SystemExit("source_files path must be a relative path without '..'")
-    if not source.parts or not destination.parts:
-        raise SystemExit("source_files path must not be empty")
-    print("\t".join((name, profile["inputs"][name]["artifact"]["source_commit"], str(source), str(destination))))
-PY
-)
-
 source_facts=$OUTPUT/source-files.json
-printf '%s\n' '[]' > "$source_facts"
-for row in "${source_files[@]}"; do
-    IFS=$'\t' read -r name source_commit source_path install_path <<<"$row"
-    source_dir=${WORK}/sources/${name}
-    git -C "$source_dir" cat-file -e "${source_commit}:${source_path}"
-    extract_dir=$(mktemp -d "$WORK/source-extract.XXXXXX")
-    git -C "$source_dir" archive --format=tar "$source_commit" -- "$source_path" | tar -xf - -C "$extract_dir"
-    extracted=$extract_dir/$source_path
-    destination=$OUTPUT/$install_path
-    [[ -e $extracted ]] || die "git archive omitted declared source path: $name:$source_path"
-    mkdir -p "$(dirname -- "$destination")"
-    if [[ -d $extracted ]]; then
-        mkdir -p "$destination"
-        cp -a "$extracted"/. "$destination"/
-    else
-        cp -a "$extracted" "$destination"
-    fi
-    python3 - "$source_facts" "$name" "$source_commit" "$source_path" "$install_path" "$destination" <<'PY'
-import hashlib, json, os, stat, sys
-from pathlib import Path
-
-facts_path, name, commit, source_path, install_path, destination = sys.argv[1:]
-root = Path(destination)
-files = []
-file_root = root.parent if root.is_file() else root
-for path in sorted(([root] if root.is_file() else root.rglob("*")), key=lambda p: p.relative_to(file_root).as_posix()):
-    if path.is_dir():
-        continue
-    if not path.is_file() or path.is_symlink():
-        raise SystemExit(f"declared source extraction contains unsupported node: {path}")
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    files.append({"path": path.relative_to(file_root).as_posix(), "size": path.stat().st_size, "sha256": digest})
-facts = json.load(open(facts_path))
-facts.append({"input": name, "source_commit": commit, "source_path": source_path, "install_path": install_path, "files": files})
-Path(facts_path).write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
-PY
-    rm -rf "$extract_dir"
-done
+python3 scripts/compose_component_inputs.py materialize-sources \
+    --profile "$PROFILE" --inputs "$OUTPUT" --facts-out "$source_facts"
 
 python3 - "$PROFILE" "$OUTPUT/materialization.json" <<'PY'
 import hashlib, json, sys

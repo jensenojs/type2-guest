@@ -91,6 +91,32 @@ class ReproducibleGuestContract(unittest.TestCase):
             self.assertEqual(facts[0]["files"][0]["path"], "one.c")
             self.assertEqual([item["path"] for item in facts[1]["files"]], ["a.h", "sub/b.h"])
 
+    def test_official_materializer_projects_source_files_from_verified_payloads(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = root / "inputs"
+            component = inputs / "component"
+            (component / "source").mkdir(parents=True)
+            (component / "source/trigger.cpp").write_bytes(b"trigger")
+            profile = root / "profile.json"
+            profile.write_text(json.dumps({
+                "inputs": {"component": {"artifact": {"source_commit": "e" * 40}}},
+                "source_files": [{
+                    "input": "component",
+                    "path": "source/trigger.cpp",
+                    "install_path": "declared/trigger.cpp",
+                }],
+            }))
+            facts = COMPOSE.materialize_official_source_files(profile, inputs, inputs)
+            self.assertEqual((inputs / "declared/trigger.cpp").read_bytes(), b"trigger")
+            self.assertEqual(facts[0]["source_commit"], "e" * 40)
+            self.assertEqual(facts[0]["files"][0]["sha256"], hashlib.sha256(b"trigger").hexdigest())
+
+            (inputs / "declared/trigger.cpp").unlink()
+            profile.write_text(profile.read_text().replace("source/trigger.cpp", "source/missing.cpp"))
+            with self.assertRaisesRegex(SystemExit, "absent from component manifest"):
+                COMPOSE.materialize_official_source_files(profile, inputs, inputs)
+
     def test_component_compose_rejects_missing_source_member_and_payload_drift(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -271,7 +297,8 @@ class ReproducibleGuestContract(unittest.TestCase):
     def test_guest_materializer_and_builder_bind_ggml_trigger_to_exact_sources(self):
         materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
         build = (ROOT / "scripts/build_guest.sh").read_text()
-        self.assertIn('git -C "$source_dir" archive --format=tar "$source_commit" -- "$source_path"', materialize)
+        self.assertIn("compose_component_inputs.py materialize-sources", materialize)
+        self.assertNotIn('git -C "$source_dir" archive', materialize)
         self.assertIn('"source_files": []', materialize)
         self.assertNotIn('placeholder', materialize)
         self.assertIn("ggml_flash_attn_ext_trigger", build)
@@ -621,7 +648,7 @@ class ReproducibleGuestContract(unittest.TestCase):
     def test_guest_builds_use_exact_component_materialization_cache(self):
         pipeline = (ROOT / ".cnb.yml").read_text()
         self.assertIn(
-            "type2-guest-materialized:/cache/type2-guest/materialized:read-write",
+            "type2-guest-materialized:/cache/type2-guest/materialized:copy-on-write",
             pipeline,
         )
         self.assertEqual(

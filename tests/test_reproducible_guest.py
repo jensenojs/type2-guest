@@ -168,6 +168,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(
             contract["development_execution"],
             {
+                "build_root": "none",
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/tiny-1234-profile.json",
                 "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
@@ -452,6 +453,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(
             contract["development_execution"],
             {
+                "build_root": "none",
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/fixed-1p5b-matched-profile.json",
                 "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],

@@ -116,8 +116,11 @@ if mode != "disabled":
         raise SystemExit("minimum_transfer_bytes must cover one prefix")
 
 observation = contract["observation"]
-if set(observation) != {"cxl_resources", "guest_cuda_calls", "guest_process_maps"}:
-    raise SystemExit("observation must contain cxl_resources, guest_cuda_calls and guest_process_maps")
+observation_keys = {
+    "cxl_resources", "guest_cuda_calls", "guest_process_maps", "guest_wait_state"
+}
+if set(observation) != observation_keys:
+    raise SystemExit("observation has unexpected fields")
 if not all(isinstance(observation[key], bool) for key in observation):
     raise SystemExit("observation fields must be boolean")
 
@@ -130,6 +133,7 @@ values = [
     "1" if observation["guest_process_maps"] else "0",
     "1" if observation["guest_cuda_calls"] else "0",
     "1" if observation["cxl_resources"] else "0",
+    "1" if observation["guest_wait_state"] else "0",
     oracle["identity"], oracle["stdout_sha256"], mode,
 ]
 if mode != "disabled":
@@ -143,7 +147,7 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 20 || ${#fields[@]} -eq 23 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 21 || ${#fields[@]} -eq 24 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
 readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
@@ -151,20 +155,22 @@ readonly MODEL_TAG=${fields[5]} CASE_NAME=${fields[6]} PROMPT=${fields[7]}
 readonly N_PREDICT=${fields[8]} CTX=${fields[9]} THREADS=${fields[10]}
 readonly N_GPU_LAYERS=${fields[11]} TEMPERATURE=${fields[12]} SEED=${fields[13]}
 readonly GUEST_PROCESS_MAPS=${fields[14]} GUEST_CUDA_CALLS=${fields[15]} CXL_RESOURCES=${fields[16]}
-readonly ORACLE_IDENTITY=${fields[17]} EXPECTED_STDOUT_SHA256=${fields[18]}
-readonly HTOD_ROUTE_MODE=${fields[19]}
+readonly GUEST_WAIT_STATE=${fields[17]}
+readonly ORACLE_IDENTITY=${fields[18]} EXPECTED_STDOUT_SHA256=${fields[19]}
+readonly HTOD_ROUTE_MODE=${fields[20]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 20 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 21 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
 else
-    [[ ${#fields[@]} -eq 23 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[20]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[21]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[22]}
+    [[ ${#fields[@]} -eq 24 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[21]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[22]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[23]}
 fi
 [[ $GUEST_PROCESS_MAPS == 0 || $GUEST_PROCESS_MAPS == 1 ]] || die invalid-guest-process-maps-policy
 [[ $GUEST_CUDA_CALLS == 0 || $GUEST_CUDA_CALLS == 1 ]] || die invalid-guest-cuda-calls-policy
 [[ $CXL_RESOURCES == 0 || $CXL_RESOURCES == 1 ]] || die invalid-cxl-resources-policy
+[[ $GUEST_WAIT_STATE == 0 || $GUEST_WAIT_STATE == 1 ]] || die invalid-guest-wait-state-policy
 readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr

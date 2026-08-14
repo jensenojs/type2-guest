@@ -142,7 +142,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             {
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/tiny-1234-profile.json",
-                "inputs": ["materialized", "cxlagent"],
+                "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
                 "output_manifest": "component/outputs/guest/guest-build-manifest.json",
             },
         )
@@ -167,7 +167,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             [
                 {
                     "input": "cxlmemsim",
-                    "path": "qemu_integration/guest_libcuda/ggml_flash_attn_ext_trigger.cpp",
+                    "path": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp",
                     "install_path": "source/cxlmemsim/ggml_flash_attn_ext_trigger.cpp",
                 },
                 {
@@ -417,7 +417,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             {
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/fixed-1p5b-matched-profile.json",
-                "inputs": ["materialized", "cxlagent"],
+                "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
                 "output_manifest": "component/outputs/guest/guest-build-manifest.json",
             },
         )

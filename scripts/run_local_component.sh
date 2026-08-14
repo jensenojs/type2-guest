@@ -7,11 +7,13 @@ die() {
 }
 
 usage() {
-    printf '%s\n' "usage: $0 --profile PROFILE --input materialized=PATH --input cxlagent=PATH --execution-root DIR --cache-root DIR" >&2
+    printf '%s\n' "usage: $0 --profile PROFILE --input linux-cxl-type2=OUTPUTS --input cxlmemsim=OUTPUTS --input llama-cpp=OUTPUTS --input cxlagent=PATH --execution-root DIR --cache-root DIR" >&2
 }
 
 profile=
-materialized=
+linux_cxl_type2=
+cxlmemsim=
+llama_cpp=
 cxlagent=
 execution_root=
 cache_root=
@@ -21,7 +23,9 @@ while [[ $# -gt 0 ]]; do
         --input)
             [[ $# -ge 2 ]] || die "--input requires NAME=PATH"
             case "$2" in
-                materialized=*) materialized=${2#materialized=} ;;
+                linux-cxl-type2=*) linux_cxl_type2=${2#linux-cxl-type2=} ;;
+                cxlmemsim=*) cxlmemsim=${2#cxlmemsim=} ;;
+                llama-cpp=*) llama_cpp=${2#llama-cpp=} ;;
                 cxlagent=*) cxlagent=${2#cxlagent=} ;;
                 *) die "unsupported input: ${2%%=*}" ;;
             esac
@@ -32,9 +36,8 @@ while [[ $# -gt 0 ]]; do
         *) die "unknown argument: $1" ;;
     esac
 done
-[[ -n $profile && -n $materialized && -n $cxlagent && -n $execution_root && -n $cache_root ]] || { usage; die "all arguments are required"; }
+[[ -n $profile && -n $linux_cxl_type2 && -n $cxlmemsim && -n $llama_cpp && -n $cxlagent && -n $execution_root && -n $cache_root ]] || { usage; die "all arguments are required"; }
 [[ -f $profile ]] || die "missing profile: $profile"
-[[ -f $materialized/materialization.json ]] || die "missing materialization: $materialized/materialization.json"
 [[ -d $cxlagent ]] || die "missing CXLAgent payload: $cxlagent"
 [[ ! -e $execution_root ]] || die "execution root already exists: $execution_root"
 [[ -d $cache_root ]] || die "cache root is not a directory: $cache_root"
@@ -42,8 +45,15 @@ done
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly OUTPUT=$execution_root/outputs/guest
 readonly COMPOSED=$execution_root/inputs
+readonly EFFECTIVE_PROFILE=$execution_root/effective-profile.json
 mkdir -p "$COMPOSED" "$execution_root/outputs"
-cp -a "$materialized/." "$COMPOSED/"
+python3 "$ROOT/scripts/compose_component_inputs.py" compose \
+    --profile "$profile" \
+    --component "linux-cxl-type2=$linux_cxl_type2" \
+    --component "cxlmemsim=$cxlmemsim" \
+    --component "llama-cpp=$llama_cpp" \
+    --output "$COMPOSED" \
+    --effective-profile "$EFFECTIVE_PROFILE"
 python3 - "$cxlagent" "$COMPOSED" <<'PY'
 import hashlib
 import json
@@ -101,6 +111,6 @@ for relative in sorted(expected):
     "files": files,
 }, indent=2, sort_keys=True) + "\n")
 PY
-CCACHE_DIR=$cache_root bash "$ROOT/scripts/build_guest.sh" --profile "$profile" "$COMPOSED" "$OUTPUT"
-bash "$ROOT/scripts/verify_guest.sh" --profile "$profile" "$OUTPUT" "$OUTPUT/guest-build-manifest.json"
+CCACHE_DIR=$cache_root bash "$ROOT/scripts/build_guest.sh" --profile "$EFFECTIVE_PROFILE" "$COMPOSED" "$OUTPUT"
+bash "$ROOT/scripts/verify_guest.sh" --profile "$EFFECTIVE_PROFILE" "$OUTPUT" "$OUTPUT/guest-build-manifest.json"
 printf 'local_component=pass\noutput_manifest=%s\n' "$OUTPUT/guest-build-manifest.json"

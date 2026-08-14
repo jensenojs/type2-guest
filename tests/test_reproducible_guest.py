@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -284,6 +285,66 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("-Wl,-rpath,/opt/llama/bin", build)
         verify = (ROOT / "scripts/verify_guest.sh").read_text()
         self.assertIn("declared GGML flash-attention trigger is missing from initramfs", verify)
+
+    def test_builder_rejects_untrusted_source_file_facts(self):
+        build = (ROOT / "scripts/build_guest.sh").read_text()
+        validators = [
+            block
+            for block in re.findall(r"<<'PY'\n(.*?)\nPY", build, re.DOTALL)
+            if "profile_path, materialization_path, inputs" in block
+        ]
+        self.assertEqual(len(validators), 1)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            inputs = root / "inputs"
+            source = inputs / "source/file.c"
+            source.parent.mkdir(parents=True)
+            source.write_bytes(b"source")
+            profile = {
+                "inputs": {"component": {"component_output": {"source_commit": "a" * 40}}},
+                "source_files": [
+                    {"input": "component", "path": "src/file.c", "install_path": "source/file.c"}
+                ],
+            }
+            profile_path = root / "profile.json"
+            profile_path.write_text(json.dumps(profile))
+            canonical = json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n"
+            base_fact = {
+                "path": "file.c",
+                "size": len(b"source"),
+                "sha256": hashlib.sha256(b"source").hexdigest(),
+            }
+
+            def validate(facts):
+                materialization = {
+                    "guest_profile_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
+                    "source_files": [{
+                        "input": "component", "source_path": "src/file.c",
+                        "install_path": "source/file.c", "source_commit": "a" * 40,
+                        "files": facts,
+                    }],
+                }
+                path = root / "materialization.json"
+                path.write_text(json.dumps(materialization))
+                return subprocess.run(
+                    [sys.executable, "-c", validators[0], str(profile_path), str(path), str(inputs)],
+                    capture_output=True, text=True,
+                )
+
+            self.assertEqual(validate([base_fact]).returncode, 0)
+            invalid = [
+                [{**base_fact, "unknown": 1}],
+                [{**base_fact, "path": "/file.c"}],
+                [{**base_fact, "path": "../file.c"}],
+                [base_fact, base_fact],
+            ]
+            for facts in invalid:
+                self.assertNotEqual(validate(facts).returncode, 0)
+            outside = root / "outside.c"
+            outside.write_bytes(b"source")
+            source.unlink()
+            source.symlink_to(outside)
+            self.assertNotEqual(validate([base_fact]).returncode, 0)
 
     def test_init_is_only_a_boot_sequencer(self):
         init = (ROOT / "rootfs/init").read_text()

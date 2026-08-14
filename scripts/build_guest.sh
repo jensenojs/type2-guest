@@ -107,10 +107,30 @@ for item in actual:
         raise SystemExit("materialized source_files entry has no file facts")
     extracted = inputs / item["install_path"]
     file_root = extracted.parent if extracted.is_file() else extracted
+    seen_paths = set()
     for fact in files:
-        path = file_root / fact["path"]
+        if not isinstance(fact, dict) or set(fact) != {"path", "size", "sha256"}:
+            raise SystemExit("materialized source file fact has invalid fields")
+        relative = fact["path"]
+        if not isinstance(relative, str):
+            raise SystemExit("materialized source file path must be relative")
+        relative_path = Path(relative)
+        if (relative_path.is_absolute() or not relative_path.parts or
+                ".." in relative_path.parts or str(relative_path) != relative):
+            raise SystemExit("materialized source file path must be normalized and relative")
+        if relative in seen_paths:
+            raise SystemExit("materialized source file path is duplicated")
+        seen_paths.add(relative)
+        if not isinstance(fact["size"], int) or isinstance(fact["size"], bool) or fact["size"] < 0:
+            raise SystemExit("materialized source file size is invalid")
+        if (not isinstance(fact["sha256"], str) or len(fact["sha256"]) != 64 or
+                any(character not in "0123456789abcdef" for character in fact["sha256"])):
+            raise SystemExit("materialized source file SHA256 is invalid")
+        path = file_root / relative_path
         if not path.is_file() or path.is_symlink() or path.stat().st_size != fact["size"]:
             raise SystemExit(f"materialized source file differs: {path}")
+        if not path.resolve(strict=True).is_relative_to(file_root.resolve(strict=True)):
+            raise SystemExit(f"materialized source file escapes its declared root: {path}")
         if hashlib.sha256(path.read_bytes()).hexdigest() != fact["sha256"]:
             raise SystemExit(f"materialized source SHA256 differs: {path}")
 if seen != set(expected):

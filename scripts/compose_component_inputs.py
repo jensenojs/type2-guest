@@ -248,6 +248,9 @@ def compose(profile_path: Path, bindings: list[str], output: Path, effective_pro
             {
                 "guest_profile_sha256": canonical_sha256(effective),
                 "component_outputs": identities,
+                "input_source_commits": {
+                    name: identities[name]["source_commit"] for name in sorted(identities)
+                },
                 "source_files": source_files,
             },
             indent=2,

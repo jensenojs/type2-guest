@@ -340,6 +340,10 @@ value={
         }
         for name,item in sorted(profile["inputs"].items())
     },
+    "input_source_commits":{
+        name:item["artifact"]["source_commit"]
+        for name,item in sorted(profile["inputs"].items())
+    },
     "source_files": [],
 }
 output.write_text(json.dumps(value,indent=2,sort_keys=True)+"\n")

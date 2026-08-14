@@ -51,6 +51,8 @@ class ReproducibleGuestContract(unittest.TestCase):
                 COMPOSE.compose(self.compose_profile(root, name), [f"{name}={component}"], output, effective)
                 value = json.loads(effective.read_text())
                 self.assertEqual(value["inputs"][name]["component_output"]["source_commit"], commit)
+                materialization = json.loads((output / "materialization.json").read_text())
+                self.assertEqual(materialization["input_source_commits"], {name: commit})
 
     def test_component_compose_rejects_missing_or_ambiguous_source_variant(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -304,8 +306,9 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("ggml_flash_attn_ext_trigger", build)
         self.assertIn("materialization profile SHA256 does not match build profile", build)
         self.assertIn("materialized source SHA256 differs", build)
-        self.assertIn('["component_output"]["source_commit"]', build)
-        self.assertNotIn('["artifact"]["source_commit"]', build.split("expected =", 1)[1].split("actual =", 1)[0])
+        self.assertIn('materialization.get("input_source_commits")', build)
+        self.assertNotIn('["component_output"]', build)
+        self.assertNotIn('["artifact"]', build)
         self.assertIn("-l:libggml-cuda.so.0", build)
         self.assertIn("-l:libggml-base.so.0", build)
         self.assertIn("-l:libggml.so.0", build)
@@ -328,7 +331,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             source.parent.mkdir(parents=True)
             source.write_bytes(b"source")
             profile = {
-                "inputs": {"component": {"component_output": {"source_commit": "a" * 40}}},
+                "inputs": {"component": {"artifact": {"source_commit": "a" * 40}}},
                 "source_files": [
                     {"input": "component", "path": "src/file.c", "install_path": "source/file.c"}
                 ],
@@ -342,9 +345,12 @@ class ReproducibleGuestContract(unittest.TestCase):
                 "sha256": hashlib.sha256(b"source").hexdigest(),
             }
 
-            def validate(facts):
+            def validate(facts, source_commits=None):
                 materialization = {
                     "guest_profile_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
+                    "input_source_commits": (
+                        {"component": "a" * 40} if source_commits is None else source_commits
+                    ),
                     "source_files": [{
                         "input": "component", "source_path": "src/file.c",
                         "install_path": "source/file.c", "source_commit": "a" * 40,
@@ -359,6 +365,10 @@ class ReproducibleGuestContract(unittest.TestCase):
                 )
 
             self.assertEqual(validate([base_fact]).returncode, 0)
+            self.assertNotEqual(validate([base_fact], {}).returncode, 0)
+            self.assertNotEqual(
+                validate([base_fact], {"component": "b" * 40}).returncode, 0
+            )
             invalid = [
                 [{**base_fact, "unknown": 1}],
                 [{**base_fact, "path": "/file.c"}],

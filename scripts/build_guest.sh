@@ -91,8 +91,14 @@ canonical = (json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n").
 if materialization.get("guest_profile_sha256") != hashlib.sha256(canonical).hexdigest():
     raise SystemExit("materialization profile SHA256 does not match build profile")
 
+source_commits = materialization.get("input_source_commits")
+if (not isinstance(source_commits, dict) or set(source_commits) != set(profile["inputs"]) or
+        any(not isinstance(commit, str) or len(commit) != 40 or
+            any(character not in "0123456789abcdef" for character in commit)
+            for commit in source_commits.values())):
+    raise SystemExit("materialization input source commits do not match the build profile")
 expected = {
-    (item["input"], item["path"], item["install_path"]): profile["inputs"][item["input"]]["component_output"]["source_commit"]
+    (item["input"], item["path"], item["install_path"]): source_commits[item["input"]]
     for item in profile.get("source_files", [])
 }
 actual = materialization.get("source_files", [])

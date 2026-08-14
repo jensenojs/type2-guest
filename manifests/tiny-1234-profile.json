@@ -73,15 +73,15 @@
   "inputs": {
     "cxlmemsim": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/cxlmemsim.git",
-      "control_commit": "543c4c41f6dfea749a453539d2873fa5a5612041",
+      "control_commit": "5949efdab7d49186733ec3b65963b2f5d97feb41",
       "manifest_path": "manifests/artifacts/cxlmemsim.json",
       "artifact": {
-        "archive_sha256": "eb2ee359dd91bce5948fa53d3d6d5331cf6db83951f7cc29c1c002cc51b159e3",
+        "archive_sha256": "c63b4b9c13ce6b110c0cb2564d0c51c4b1a51ee120117cba5496869ddd1c726b",
         "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
+        "manifest_sha256": "6a5057d7b747e9a267e2384b14d4a80e06d5d38232f35ae8880f9e98f9af983c",
+        "digest": "sha256:351cffb756662c203738fd106fe08f712a75672b96d94908978e4b2e9fb8baec",
         "profile_sha256": "07647dd30c4b944f19f4f3ccc93653bcae60b06051e230be3dc81e3de15a205e",
-        "source_commit": "f9c84a69100e3c12c770f69c54f5deb93885c7e0",
-        "manifest_sha256": "22c4841947e28bffb7baeba9658aac78012351bf8606f16e2fcf2cb39b9c24a1",
-        "digest": "sha256:a811d9512fabb59d5e51f77d5ceb6dc7b9aa46ad58e15cd068cbbfa85bc3b9db"
+        "source_commit": "254694f68ef2fb45bf9315d2297847068c17b53c"
       }
     },
     "llama-cpp": {

@@ -92,7 +92,7 @@ if materialization.get("guest_profile_sha256") != hashlib.sha256(canonical).hexd
     raise SystemExit("materialization profile SHA256 does not match build profile")
 
 expected = {
-    (item["input"], item["path"], item["install_path"]): profile["inputs"][item["input"]]["artifact"]["source_commit"]
+    (item["input"], item["path"], item["install_path"]): profile["inputs"][item["input"]]["component_output"]["source_commit"]
     for item in profile.get("source_files", [])
 }
 actual = materialization.get("source_files", [])

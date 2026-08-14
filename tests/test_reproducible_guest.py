@@ -1,4 +1,5 @@
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -8,9 +9,106 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
+COMPOSE_SPEC = importlib.util.spec_from_file_location(
+    "compose_component_inputs", ROOT / "scripts/compose_component_inputs.py"
+)
+assert COMPOSE_SPEC and COMPOSE_SPEC.loader
+COMPOSE = importlib.util.module_from_spec(COMPOSE_SPEC)
+COMPOSE_SPEC.loader.exec_module(COMPOSE)
 
 
 class ReproducibleGuestContract(unittest.TestCase):
+    def component_output(self, root, name, source, files):
+        output = root / f"{name}-output"
+        payload = output / "payload"
+        payload.mkdir(parents=True)
+        for path, content in files.items():
+            target = payload / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+        manifest = {"component": name, "source": source, "files": COMPOSE.file_facts(payload)}
+        (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        return output
+
+    def compose_profile(self, root, component, source_files=None):
+        profile = root / "profile.json"
+        profile.write_text(json.dumps({"inputs": {component: {}}, "source_files": source_files or []}))
+        return profile
+
+    def test_component_compose_projects_local_and_official_source_commits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            local = self.component_output(
+                root, "local", {"repository": "repo/local", "commit": "a" * 40}, {"bin/x": b"x"}
+            )
+            official = self.component_output(
+                root, "official", {"official_artifact": {"source_commit": "b" * 40}}, {"bin/y": b"y"}
+            )
+            for name, component, commit in (("local", local, "a" * 40), ("official", official, "b" * 40)):
+                output = root / f"materialized-{name}"
+                effective = root / f"effective-{name}.json"
+                COMPOSE.compose(self.compose_profile(root, name), [f"{name}={component}"], output, effective)
+                value = json.loads(effective.read_text())
+                self.assertEqual(value["inputs"][name]["component_output"]["source_commit"], commit)
+
+    def test_component_compose_rejects_missing_or_ambiguous_source_variant(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            invalid = (
+                {},
+                {"repository": "repo", "commit": "a" * 40,
+                 "official_artifact": {"source_commit": "a" * 40}},
+            )
+            for index, source in enumerate(invalid):
+                component = self.component_output(root, f"c{index}", source, {"bin/x": b"x"})
+                with self.assertRaisesRegex(SystemExit, "source"):
+                    COMPOSE.compose(
+                        self.compose_profile(root, f"c{index}"),
+                        [f"c{index}={component}"], root / f"out-{index}", root / f"effective-{index}.json",
+                    )
+
+    def test_component_compose_materializes_declared_source_file_and_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            component = self.component_output(
+                root, "component", {"repository": "repo", "commit": "c" * 40},
+                {"src/one.c": b"one", "include/a.h": b"a", "include/sub/b.h": b"b"},
+            )
+            declarations = [
+                {"input": "component", "path": "src/one.c", "install_path": "source/one.c"},
+                {"input": "component", "path": "include", "install_path": "source/include"},
+            ]
+            output = root / "out"
+            COMPOSE.compose(
+                self.compose_profile(root, "component", declarations),
+                [f"component={component}"], output, root / "effective.json",
+            )
+            self.assertEqual((output / "source/one.c").read_bytes(), b"one")
+            self.assertEqual((output / "source/include/a.h").read_bytes(), b"a")
+            self.assertEqual((output / "source/include/sub/b.h").read_bytes(), b"b")
+            facts = json.loads((output / "materialization.json").read_text())["source_files"]
+            self.assertEqual(facts[0]["files"][0]["path"], "one.c")
+            self.assertEqual([item["path"] for item in facts[1]["files"]], ["a.h", "sub/b.h"])
+
+    def test_component_compose_rejects_missing_source_member_and_payload_drift(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            component = self.component_output(
+                root, "component", {"repository": "repo", "commit": "d" * 40}, {"src/one.c": b"one"}
+            )
+            missing = [{"input": "component", "path": "src/missing.c", "install_path": "source/missing.c"}]
+            with self.assertRaisesRegex(SystemExit, "absent from component manifest"):
+                COMPOSE.compose(
+                    self.compose_profile(root, "component", missing), [f"component={component}"],
+                    root / "missing-out", root / "missing-effective.json",
+                )
+            (component / "payload/src/one.c").write_bytes(b"changed")
+            with self.assertRaisesRegex(SystemExit, "file graph differs"):
+                COMPOSE.compose(
+                    self.compose_profile(root, "component"), [f"component={component}"],
+                    root / "drift-out", root / "drift-effective.json",
+                )
+
     def test_profile_has_one_workload_and_two_outputs(self):
         profile = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         self.assertEqual(profile["workload"]["name"], "kimi-same-vm-paired")
@@ -178,6 +276,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("ggml_flash_attn_ext_trigger", build)
         self.assertIn("materialization profile SHA256 does not match build profile", build)
         self.assertIn("materialized source SHA256 differs", build)
+        self.assertIn('["component_output"]["source_commit"]', build)
+        self.assertNotIn('["artifact"]["source_commit"]', build.split("expected =", 1)[1].split("actual =", 1)[0])
         self.assertIn("-l:libggml-cuda.so.0", build)
         self.assertIn("-l:libggml-base.so.0", build)
         self.assertIn("-l:libggml.so.0", build)

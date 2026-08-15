@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "tiny_replay": {
     "status": "observed-local-lfs-only",
     "provenance": {

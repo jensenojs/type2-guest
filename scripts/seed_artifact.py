@@ -63,7 +63,6 @@ def create_manifest(args: argparse.Namespace) -> None:
         "payload.ext4": Path(args.payload),
     }
     manifest = {
-        "schema_version": 1,
         "component": "type2-guest",
         "seed": "fixed-1p5b",
         "provenance": "observed-local-seed",

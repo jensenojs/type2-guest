@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "component": "type2-guest",
   "seed": "fixed-1p5b",
   "source_repository": "https://cnb.cool/gevico.online/jensen/type2-guest.git",

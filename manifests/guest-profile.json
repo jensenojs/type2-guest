@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "component": "type2-guest",
   "workload": {
     "name": "kimi-same-vm-paired",

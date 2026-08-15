@@ -123,7 +123,6 @@ if not re.fullmatch(r"[A-Za-z0-9._-]+", name):
     raise SystemExit(f"component name is not cache-path safe: {name}")
 item = json.load(open(profile_path))["inputs"][name]
 identity = {
-    "schema_version": 1,
     "component": name,
     "control_repository": item["control_repository"],
     "control_commit": item["control_commit"],
@@ -180,7 +179,7 @@ for path in sorted(root.rglob("*"), key=lambda candidate: candidate.relative_to(
     else:
         raise SystemExit(f"component cache contains an unsupported node: {relative}")
 
-actual = {"schema_version": 1, "identity": identity, "file_graph": nodes}
+actual = {"identity": identity, "file_graph": nodes}
 if action == "seal":
     graph_path.write_text(json.dumps(actual, indent=2, sort_keys=True) + "\n")
 elif action == "verify":
@@ -329,7 +328,6 @@ output=Path(sys.argv[2])
 profile=json.load(open(profile_path))
 canonical=(json.dumps(profile,sort_keys=True,separators=(",",":"))+"\n").encode()
 value={
-    "schema_version":1,
     "guest_profile_sha256":hashlib.sha256(canonical).hexdigest(),
     "inputs":{
         name:{

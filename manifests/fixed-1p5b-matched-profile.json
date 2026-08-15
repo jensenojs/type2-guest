@@ -1,5 +1,4 @@
 {
-  "schema_version": 1,
   "component": "type2-fixed-1p5b-guest",
   "workload": {
     "name": "fixed-1p5b-matched",

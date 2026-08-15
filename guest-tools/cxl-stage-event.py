@@ -50,7 +50,6 @@ def main() -> None:
         raise SystemExit("run scope cannot carry case fields")
 
     record = {
-        "schema_version": 1,
         "scope": args.scope,
         "case": args.case or None,
         "event": args.event,

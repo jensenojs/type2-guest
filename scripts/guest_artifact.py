@@ -85,7 +85,6 @@ def create(args: argparse.Namespace) -> None:
     if build_manifest.get("source_commit") != args.source_commit:
         raise SystemExit("guest build manifest source mismatch")
     manifest = {
-        "schema_version": 1,
         "component": profile_component,
         "source": {
             "repository": contract["source_repository"],

@@ -222,7 +222,7 @@ for path in sorted(source_dir.glob("*.jsonl")):
                 event = json.loads(line)
             except (UnicodeDecodeError, json.JSONDecodeError) as error:
                 raise SystemExit(f"invalid loader audit event {path}:{line_number}: {error}")
-            if not isinstance(event, dict) or event.get("schema_version") != 1 or event.get("kind") != "loader-audit":
+            if not isinstance(event, dict) or event.get("kind") != "loader-audit":
                 raise SystemExit(f"unexpected loader audit event {path}:{line_number}")
             if event.get("sequence") != line_number or event.get("pid") != expected_pid:
                 raise SystemExit(f"non-contiguous sequence or PID mismatch {path}:{line_number}")
@@ -239,7 +239,6 @@ for path in sorted(source_dir.glob("*.jsonl")):
 if not files:
     raise SystemExit("loader audit produced no process log")
 manifest.write_text(json.dumps({
-    "schema_version": 1,
     "classification": "kimi-loader-audit-publication",
     "case": case_name,
     "epoch": epoch,

@@ -330,7 +330,7 @@ for item in workload.get("component_trees", []):
     if source.is_symlink() or not source.is_dir() or not package_manifest_path.is_file():
         raise SystemExit(f"missing materialized component tree: {item['source']}")
     package=json.load(open(package_manifest_path))
-    if package.get("schema_version") != 1 or package.get("component") != item["component"]:
+    if package.get("component") != item["component"]:
         raise SystemExit(f"component package identity mismatch: {item['component']}")
     files=package.get("files")
     if not isinstance(files,list) or not files:
@@ -414,7 +414,6 @@ for path in sorted(tree.rglob("*"),key=lambda p:p.relative_to(tree).as_posix()):
         continue
     files.append(fact(path,path.relative_to(tree).as_posix()))
 manifest={
-    "schema_version":1,
     "component":profile["component"],
     "source_commit":subprocess.check_output(["git","-C",str(root),"rev-parse","HEAD"],text=True).strip(),
     "profile_sha256":hashlib.sha256(canonical).hexdigest(),

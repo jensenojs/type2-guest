@@ -238,7 +238,6 @@ class ReproducibleGuestContract(unittest.TestCase):
             build_manifest_path.write_text(
                 json.dumps(
                     {
-                        "schema_version": 1,
                         "component": "type2-guest",
                         "source_commit": "f" * 40,
                         "profile_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
@@ -616,7 +615,6 @@ class ReproducibleGuestContract(unittest.TestCase):
 
     def test_large_guest_publish_uses_canonical_metadata_without_duplicate_compression(self):
         publish = (ROOT / "scripts/publish_guest.sh").read_text()
-        self.assertNotIn('"schema_version"', publish)
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
         self.assertNotIn('for run in 1 2', publish)
         self.assertIn('--mtime=@0 --owner=0 --group=0 --numeric-owner', publish)

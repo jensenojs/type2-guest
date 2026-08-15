@@ -136,7 +136,6 @@ sleep "${TEST_PULL_DELAY:-0}"
         self.profile.write_text(
             json.dumps(
                 {
-                    "schema_version": 1,
                     "inputs": {
                         "fixture": {
                             "control_repository": str(self.repository),

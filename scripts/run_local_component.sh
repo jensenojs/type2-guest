@@ -106,7 +106,6 @@ for relative in sorted(expected):
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     })
 (destination / "cxlagent-package-manifest.json").write_text(json.dumps({
-    "schema_version": 1,
     "component": "cxlagent",
     "files": files,
 }, indent=2, sort_keys=True) + "\n")

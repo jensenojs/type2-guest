@@ -558,6 +558,7 @@ class ReproducibleGuestContract(unittest.TestCase):
 
         self.assertIn('"1" if data_route["cuda_direct_source"] else "0"', workload)
         self.assertIn('CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"', workload)
+        self.assertIn('GGML_CUDA_BATCH_COPY="$CUDA_DIRECT_SOURCE"', workload)
         self.assertIn(
             "=== TYPE2_CUDA_DIRECT_SOURCE enabled=%s ===", workload
         )

@@ -266,6 +266,7 @@ set +e
 env_args=(
     CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"
     CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE"
+    GGML_CUDA_BATCH_COPY="$CUDA_DIRECT_SOURCE"
 )
 printf '=== TYPE2_CUDA_DIRECT_SOURCE enabled=%s ===\n' "$CUDA_DIRECT_SOURCE"
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log

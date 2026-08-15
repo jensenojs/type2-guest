@@ -127,7 +127,7 @@ printf '=== CNB_OUTPUT_BEGIN %s ===\n' "$output_name"
 python3 - "$WORK/candidate.json" "$output_name" <<'PY'
 import json,sys
 candidate=json.load(open(sys.argv[1]))
-json.dump({"schema_version":1,"name":sys.argv[2],"kind":"component-candidate","transport":"inline-json","payload":candidate},sys.stdout,indent=2,sort_keys=True)
+json.dump({"name":sys.argv[2],"kind":"component-candidate","transport":"inline-json","payload":candidate},sys.stdout,indent=2,sort_keys=True)
 print()
 PY
 printf '=== CNB_OUTPUT_END %s ===\n' "$output_name"

@@ -616,6 +616,7 @@ class ReproducibleGuestContract(unittest.TestCase):
 
     def test_large_guest_publish_uses_canonical_metadata_without_duplicate_compression(self):
         publish = (ROOT / "scripts/publish_guest.sh").read_text()
+        self.assertNotIn('"schema_version"', publish)
         self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
         self.assertNotIn('for run in 1 2', publish)
         self.assertIn('--mtime=@0 --owner=0 --group=0 --numeric-owner', publish)

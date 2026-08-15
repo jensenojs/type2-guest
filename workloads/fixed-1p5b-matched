@@ -134,7 +134,8 @@ values = [
     "1" if observation["guest_cuda_calls"] else "0",
     "1" if observation["cxl_resources"] else "0",
     "1" if observation["guest_wait_state"] else "0",
-    oracle["identity"], oracle["stdout_sha256"], mode,
+    oracle["identity"], oracle["stdout_sha256"],
+    "1" if data_route["cuda_direct_source"] else "0", mode,
 ]
 if mode != "disabled":
     values.extend(str(htod[key]) for key in (
@@ -147,7 +148,7 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 21 || ${#fields[@]} -eq 24 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 22 || ${#fields[@]} -eq 25 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
 readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
@@ -157,16 +158,17 @@ readonly N_GPU_LAYERS=${fields[11]} TEMPERATURE=${fields[12]} SEED=${fields[13]}
 readonly GUEST_PROCESS_MAPS=${fields[14]} GUEST_CUDA_CALLS=${fields[15]} CXL_RESOURCES=${fields[16]}
 readonly GUEST_WAIT_STATE=${fields[17]}
 readonly ORACLE_IDENTITY=${fields[18]} EXPECTED_STDOUT_SHA256=${fields[19]}
-readonly HTOD_ROUTE_MODE=${fields[20]}
+readonly CUDA_DIRECT_SOURCE=${fields[20]} HTOD_ROUTE_MODE=${fields[21]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 21 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 22 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
 else
-    [[ ${#fields[@]} -eq 24 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[21]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[22]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[23]}
+    [[ ${#fields[@]} -eq 25 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[22]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[23]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[24]}
 fi
+[[ $CUDA_DIRECT_SOURCE == 0 || $CUDA_DIRECT_SOURCE == 1 ]] || die invalid-cuda-direct-source-policy
 [[ $GUEST_PROCESS_MAPS == 0 || $GUEST_PROCESS_MAPS == 1 ]] || die invalid-guest-process-maps-policy
 [[ $GUEST_CUDA_CALLS == 0 || $GUEST_CUDA_CALLS == 1 ]] || die invalid-guest-cuda-calls-policy
 [[ $CXL_RESOURCES == 0 || $CXL_RESOURCES == 1 ]] || die invalid-cxl-resources-policy
@@ -261,7 +263,11 @@ if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
     mkdir -p "$guest_process_maps_dir"
 fi
 set +e
-env_args=(CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE")
+env_args=(
+    CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"
+    CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE"
+)
+printf '=== TYPE2_CUDA_DIRECT_SOURCE enabled=%s ===\n' "$CUDA_DIRECT_SOURCE"
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
 if [[ $GUEST_CUDA_CALLS == 1 ]]; then
     env_args+=(CXL_CUDA_OBSERVATION_LOG="$CUDA_OBSERVATION_LOG")

@@ -11,14 +11,6 @@
         "install_path": "bin/cxl-gpu-case"
       },
       {
-        "source": "cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe",
-        "install_path": "bin/cuda-runtime-dlopen-kernel-probe"
-      },
-      {
-        "source": "cxlmemsim/guest/libbatch_copy_probe.so",
-        "install_path": "lib/libbatch_copy_probe.so"
-      },
-      {
         "source": "llama-cpp/bin/llama-completion",
         "install_path": "opt/llama/bin/llama-completion"
       },

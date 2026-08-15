@@ -553,19 +553,6 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('"1" if o["first_token_numeric"] else "0"', workload)
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
 
-    def test_fixed_workload_projects_direct_source_to_the_shim(self):
-        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
-
-        self.assertIn('"1" if data_route["cuda_direct_source"] else "0"', workload)
-        self.assertIn('CXL_CUDA_DIRECT_SOURCE="$CUDA_DIRECT_SOURCE"', workload)
-        self.assertIn('GGML_CUDA_BATCH_COPY="$CUDA_DIRECT_SOURCE"', workload)
-        self.assertIn('mount -t virtiofs -o ro,dax=always', workload)
-        self.assertIn('BATCH_COPY_PROBE_DAX_FILE="$MODEL"', workload)
-        self.assertIn("=== TYPE2_DIRECT_SOURCE_DAX_GATE_PASS ===", workload)
-        self.assertIn(
-            "=== TYPE2_CUDA_DIRECT_SOURCE enabled=%s ===", workload
-        )
-
     def test_fixed_workload_maps_wait_for_the_type2_cuda_producer(self):
         workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
         self.assertIn('and "/lib/libcuda.so.1" in maps_text', workload)

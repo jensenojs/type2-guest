@@ -5,6 +5,8 @@ readonly RUN_MOUNT=/mnt/paired-run
 readonly CONTRACT=$RUN_MOUNT/run-contract.json
 readonly CONTRACT_FIELDS=/tmp/fixed-1p5b-contract-fields
 readonly CASE_CONTROL=/bin/cxl-gpu-case
+readonly BATCH_PROBE_RUNNER=/bin/cuda-runtime-dlopen-kernel-probe
+readonly BATCH_PROBE=/lib/libbatch_copy_probe.so
 readonly RUNNER=/opt/llama/bin/llama-completion
 readonly CXLAGENT_ROOT=/opt/cxlagent
 
@@ -20,7 +22,7 @@ die() {
     finish 1
 }
 
-for path in "$CASE_CONTROL" "$RUNNER"; do
+for path in "$CASE_CONTROL" "$BATCH_PROBE_RUNNER" "$BATCH_PROBE" "$RUNNER"; do
     [[ -x $path ]] || die "missing-required-executable:$path"
 done
 
@@ -177,7 +179,7 @@ readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
 mkdir -p "$MODEL_MOUNT"
-mount -t virtiofs -o ro "$MODEL_TAG" "$MODEL_MOUNT"
+mount -t virtiofs -o ro,dax=always "$MODEL_TAG" "$MODEL_MOUNT"
 [[ -f $MODEL ]] || die "missing-model:$MODEL_FILENAME"
 
 BINDING=
@@ -250,6 +252,16 @@ printf '%s\n' "$begin_ack"
 [[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=${PROTOCOL}\ case=${CASE_NAME}\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${BINDING}\ config_binding=([1-9][0-9]*)$ ]] ||
     die malformed-case-begin-ack
 readonly CASE_EPOCH=${BASH_REMATCH[1]}
+
+if [[ $CUDA_DIRECT_SOURCE == 1 ]]; then
+    printf '%s\n' '=== TYPE2_DIRECT_SOURCE_DAX_GATE_BEGIN ==='
+    env \
+        BATCH_COPY_PROBE_DAX_FILE="$MODEL" \
+        CXL_CUDA_DIRECT_SOURCE=1 \
+        LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
+        "$BATCH_PROBE_RUNNER" "$BATCH_PROBE" || die direct-source-dax-gate-failed
+    printf '%s\n' '=== TYPE2_DIRECT_SOURCE_DAX_GATE_PASS ==='
+fi
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
 guest_process_maps_status=not-requested

@@ -66,7 +66,8 @@ if contract["case"] != "concordia":
 
 workload = contract["workload"]
 workload_keys = {
-    "prompt", "n_predict", "ctx", "threads", "n_gpu_layers", "temperature", "seed"
+    "prompt", "n_predict", "ctx", "threads", "n_gpu_layers", "temperature", "seed",
+    "tensor_buffer_overrides"
 }
 if set(workload) != workload_keys:
     raise SystemExit("fixed 1.5B workload has unexpected fields")
@@ -81,6 +82,25 @@ if isinstance(workload["temperature"], bool) or not isinstance(workload["tempera
     raise SystemExit("temperature must be numeric")
 if not isinstance(workload["seed"], int):
     raise SystemExit("seed must be an integer")
+overrides = workload["tensor_buffer_overrides"]
+if not isinstance(overrides, list):
+    raise SystemExit("tensor_buffer_overrides must be an array")
+override_values = []
+for override in overrides:
+    if not isinstance(override, dict) or set(override) != {"pattern", "buffer_type"}:
+        raise SystemExit("tensor override has unexpected fields")
+    pattern = override["pattern"]
+    if (
+        not isinstance(pattern, str) or not pattern or "," in pattern or "=" in pattern
+        or override["buffer_type"] != "CPU"
+    ):
+        raise SystemExit("invalid tensor override")
+    try:
+        re.compile(pattern)
+    except re.error as error:
+        raise SystemExit(f"invalid tensor override pattern: {error}") from error
+    override_values.append(f"{pattern}=CPU")
+override_argument = ",".join(override_values)
 
 oracle = contract["oracle"]
 if set(oracle) != {"identity", "stdout_sha256"}:
@@ -140,6 +160,7 @@ if mode != "disabled":
     values.extend(str(htod[key]) for key in (
         "minimum_transfer_bytes", "prefix_bytes_per_transfer", "total_bytes"
     ))
+values.append(override_argument)
 open(sys.argv[2], "wb").write("\0".join(values).encode() + b"\0")
 PY
 then
@@ -147,7 +168,7 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 21 || ${#fields[@]} -eq 24 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 22 || ${#fields[@]} -eq 25 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
 readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
@@ -159,13 +180,15 @@ readonly GUEST_WAIT_STATE=${fields[17]}
 readonly ORACLE_IDENTITY=${fields[18]} EXPECTED_STDOUT_SHA256=${fields[19]}
 readonly HTOD_ROUTE_MODE=${fields[20]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 21 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 22 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[21]}
 else
-    [[ ${#fields[@]} -eq 24 ]] || die malformed-bounded-data-route
+    [[ ${#fields[@]} -eq 25 ]] || die malformed-bounded-data-route
     readonly HTOD_ROUTE_MIN_BYTES=${fields[21]}
     readonly HTOD_ROUTE_PREFIX_BYTES=${fields[22]}
     readonly HTOD_ROUTE_TOTAL_BYTES=${fields[23]}
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[24]}
 fi
 [[ $GUEST_PROCESS_MAPS == 0 || $GUEST_PROCESS_MAPS == 1 ]] || die invalid-guest-process-maps-policy
 [[ $GUEST_CUDA_CALLS == 0 || $GUEST_CUDA_CALLS == 1 ]] || die invalid-guest-cuda-calls-policy
@@ -274,11 +297,17 @@ if [[ $HTOD_ROUTE_MODE != disabled ]]; then
         CXL_CUDA_HTOD_ROUTE_TOTAL_BYTES="$HTOD_ROUTE_TOTAL_BYTES"
     )
 fi
+runner_args=(
+    "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX"
+    -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED"
+)
+if [[ -n $TENSOR_BUFFER_OVERRIDES ]]; then
+    runner_args+=(--override-tensor "$TENSOR_BUFFER_OVERRIDES")
+fi
 if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
     env "${env_args[@]}" \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
-        -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
+        "${runner_args[@]}" \
         >"$MODEL_STDOUT" 2>"$MODEL_STDERR" &
     runner_pid=$!
     maps_file=$guest_process_maps_dir/llama-$runner_pid.maps
@@ -351,8 +380,7 @@ PY
 else
     env "${env_args[@]}" \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
-        "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX" \
-        -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED" \
+        "${runner_args[@]}" \
         >"$MODEL_STDOUT" 2>"$MODEL_STDERR"
     run_rc=$?
 fi

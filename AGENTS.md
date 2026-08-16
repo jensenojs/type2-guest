@@ -95,6 +95,8 @@ cxlagent component-output ---------------------+
 
 `manifests/fixed-1p5b-matched-profile.json`把固定1.5B的guest执行机制放入同一个可重建builder。artifact包含tracked workload、case control、llama和动态库，不包含模型、prompt、采样参数或stdout oracle。运行时由cxl-lab只读挂载`fixed-1p5b-model`，并在`paired-run/run-contract.json`中一次性提供模型文件名、prompt、`n_predict`、`ctx`、threads、GPU layers、temperature、seed和oracle identity。kernel cmdline只提供`cxl_fixed_binding`；cxl-lab从同一个run binding派生cmdline和QEMU case binding，workload从run contract读取并用该值建立case epoch。profile、artifact contract、builder、verifier和publisher继续使用现有component lifecycle。
 
+容量决定产生的tensor buffer override也属于同一run contract。guest只校验并把它投影为llama的单个`--override-tensor`参数；fit算法、buffer选择和默认值仍由exact llama fit与cxl-lab capacity producer拥有，guest不推导或补偿这些状态。
+
 该run contract分别声明guest CUDA call log、CUDA caller provenance和loader audit。workload只按`logs.guest_cuda_calls`、`logs.cuda_api_provenance`与`logs.loader_audit`三个必需布尔值启用对应producer，不在guest artifact中保存实验默认值。控制面改变这些policy时复用同一个guest artifact。各字段互不推导；它们不控制QEMU或Concordia日志，也不能由configured identity替代实际producer。
 
 ## Correctness Boundary

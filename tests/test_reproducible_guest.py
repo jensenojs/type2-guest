@@ -555,6 +555,9 @@ class ReproducibleGuestContract(unittest.TestCase):
     def test_fixed_workload_maps_wait_for_the_type2_cuda_producer(self):
         workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
         self.assertIn('and "/lib/libcuda.so.1" in maps_text', workload)
+        self.assertIn('runner_args+=(--no-display-prompt)', workload)
+        self.assertIn('GGML_CUDA_BATCH_COPY="$batch_copy"', workload)
+        self.assertIn('CXL_CUDA_DIRECT_SOURCE="$direct_source"', workload)
 
     def test_paired_workload_emits_runner_failure_logs_before_case_end(self):
         workload = (ROOT / "workloads/kimi-same-vm-paired").read_text()

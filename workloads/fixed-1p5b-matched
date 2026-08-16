@@ -67,7 +67,7 @@ if contract["case"] != "concordia":
 workload = contract["workload"]
 workload_keys = {
     "prompt", "n_predict", "ctx", "threads", "n_gpu_layers", "temperature", "seed",
-    "tensor_buffer_overrides"
+    "stdout_mode", "tensor_buffer_overrides"
 }
 if set(workload) != workload_keys:
     raise SystemExit("fixed 1.5B workload has unexpected fields")
@@ -82,6 +82,8 @@ if isinstance(workload["temperature"], bool) or not isinstance(workload["tempera
     raise SystemExit("temperature must be numeric")
 if not isinstance(workload["seed"], int):
     raise SystemExit("seed must be an integer")
+if workload["stdout_mode"] not in {"generated-only", "prompt-and-generated"}:
+    raise SystemExit("invalid stdout_mode")
 overrides = workload["tensor_buffer_overrides"]
 if not isinstance(overrides, list):
     raise SystemExit("tensor_buffer_overrides must be an array")
@@ -111,7 +113,9 @@ if not isinstance(oracle["stdout_sha256"], str) or re.fullmatch(r"[0-9a-f]{64}",
     raise SystemExit("oracle stdout_sha256 must be lowercase SHA256")
 
 data_route = contract["data_route"]
-if set(data_route) != {"cuda_direct_placement", "cuda_direct_source", "htod"}:
+if set(data_route) != {
+    "cuda_direct_placement", "cuda_direct_source", "htod", "model_supply_route"
+}:
     raise SystemExit("data_route has unexpected fields")
 if not isinstance(data_route["cuda_direct_placement"], bool):
     raise SystemExit("cuda_direct_placement must be boolean")
@@ -119,6 +123,11 @@ if not isinstance(data_route["cuda_direct_source"], bool):
     raise SystemExit("cuda_direct_source must be boolean")
 if not isinstance(data_route["htod"], dict):
     raise SystemExit("data_route htod must be an object")
+model_supply_route = data_route["model_supply_route"]
+if model_supply_route not in {"gpu-resident", "selected-htod", "cxl-direct"}:
+    raise SystemExit("invalid model_supply_route")
+if model_supply_route == "cxl-direct" and data_route["cuda_direct_source"] is not True:
+    raise SystemExit("cxl-direct requires the direct-source device capability")
 htod = data_route["htod"]
 mode = htod.get("mode")
 expected_htod = {"mode"} if mode == "disabled" else {
@@ -149,12 +158,12 @@ values = [
     model["filename"], model["guest_mount"], model["tag"], contract["case"],
     workload["prompt"], str(workload["n_predict"]), str(workload["ctx"]),
     str(workload["threads"]), str(workload["n_gpu_layers"]),
-    str(workload["temperature"]), str(workload["seed"]),
+    str(workload["temperature"]), str(workload["seed"]), workload["stdout_mode"],
     "1" if observation["guest_process_maps"] else "0",
     "1" if observation["guest_cuda_calls"] else "0",
     "1" if observation["cxl_resources"] else "0",
     "1" if observation["guest_wait_state"] else "0",
-    oracle["identity"], oracle["stdout_sha256"], mode,
+    oracle["identity"], oracle["stdout_sha256"], model_supply_route, mode,
 ]
 if mode != "disabled":
     values.extend(str(htod[key]) for key in (
@@ -168,28 +177,31 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 22 || ${#fields[@]} -eq 25 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 24 || ${#fields[@]} -eq 27 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
 readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
 readonly MODEL_TAG=${fields[5]} CASE_NAME=${fields[6]} PROMPT=${fields[7]}
 readonly N_PREDICT=${fields[8]} CTX=${fields[9]} THREADS=${fields[10]}
 readonly N_GPU_LAYERS=${fields[11]} TEMPERATURE=${fields[12]} SEED=${fields[13]}
-readonly GUEST_PROCESS_MAPS=${fields[14]} GUEST_CUDA_CALLS=${fields[15]} CXL_RESOURCES=${fields[16]}
-readonly GUEST_WAIT_STATE=${fields[17]}
-readonly ORACLE_IDENTITY=${fields[18]} EXPECTED_STDOUT_SHA256=${fields[19]}
-readonly HTOD_ROUTE_MODE=${fields[20]}
+readonly STDOUT_MODE=${fields[14]}
+readonly GUEST_PROCESS_MAPS=${fields[15]} GUEST_CUDA_CALLS=${fields[16]} CXL_RESOURCES=${fields[17]}
+readonly GUEST_WAIT_STATE=${fields[18]}
+readonly ORACLE_IDENTITY=${fields[19]} EXPECTED_STDOUT_SHA256=${fields[20]}
+readonly MODEL_SUPPLY_ROUTE=${fields[21]} HTOD_ROUTE_MODE=${fields[22]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 22 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 24 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
-    readonly TENSOR_BUFFER_OVERRIDES=${fields[21]}
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[23]}
 else
-    [[ ${#fields[@]} -eq 25 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[21]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[22]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[23]}
-    readonly TENSOR_BUFFER_OVERRIDES=${fields[24]}
+    [[ ${#fields[@]} -eq 27 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[23]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[24]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[25]}
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[26]}
 fi
+[[ $STDOUT_MODE == generated-only || $STDOUT_MODE == prompt-and-generated ]] || die invalid-stdout-mode
+[[ $MODEL_SUPPLY_ROUTE == gpu-resident || $MODEL_SUPPLY_ROUTE == selected-htod || $MODEL_SUPPLY_ROUTE == cxl-direct ]] || die invalid-model-supply-route
 [[ $GUEST_PROCESS_MAPS == 0 || $GUEST_PROCESS_MAPS == 1 ]] || die invalid-guest-process-maps-policy
 [[ $GUEST_CUDA_CALLS == 0 || $GUEST_CUDA_CALLS == 1 ]] || die invalid-guest-cuda-calls-policy
 [[ $CXL_RESOURCES == 0 || $CXL_RESOURCES == 1 ]] || die invalid-cxl-resources-policy
@@ -285,7 +297,19 @@ if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
     mkdir -p "$guest_process_maps_dir"
 fi
 set +e
-env_args=(CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE")
+batch_copy=0
+direct_source=0
+if [[ $MODEL_SUPPLY_ROUTE == selected-htod || $MODEL_SUPPLY_ROUTE == cxl-direct ]]; then
+    batch_copy=1
+fi
+if [[ $MODEL_SUPPLY_ROUTE == cxl-direct ]]; then
+    direct_source=1
+fi
+env_args=(
+    CXL_CUDA_HTOD_ROUTE_MODE="$HTOD_ROUTE_MODE"
+    GGML_CUDA_BATCH_COPY="$batch_copy"
+    CXL_CUDA_DIRECT_SOURCE="$direct_source"
+)
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
 if [[ $GUEST_CUDA_CALLS == 1 ]]; then
     env_args+=(CXL_CUDA_OBSERVATION_LOG="$CUDA_OBSERVATION_LOG")
@@ -301,7 +325,11 @@ fi
 runner_args=(
     "$RUNNER" -m "$MODEL" -p "$PROMPT" -n "$N_PREDICT" -c "$CTX"
     -t "$THREADS" -ngl "$N_GPU_LAYERS" --temp "$TEMPERATURE" --seed "$SEED"
+    --no-conversation
 )
+if [[ $STDOUT_MODE == generated-only ]]; then
+    runner_args+=(--no-display-prompt)
+fi
 if [[ -n $TENSOR_BUFFER_OVERRIDES ]]; then
     runner_args+=(--override-tensor "$TENSOR_BUFFER_OVERRIDES")
 fi

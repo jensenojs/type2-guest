@@ -14,7 +14,7 @@ for path in \
     manifests/artifact-contract.json manifests/guest-profile.json \
     manifests/type2-tiny-guest-artifact-contract.json manifests/tiny-1234-profile.json \
     manifests/type2-fixed-1p5b-guest-artifact-contract.json manifests/fixed-1p5b-matched-profile.json \
-    rootfs/init rootfs/guest_poweroff.c workloads/fixed-1p5b-matched \
+    rootfs/init rootfs/guest_poweroff.c workloads/fixed-1p5b-matched workloads/guest_wait_state.py \
     workloads/model-share-probe workloads/tiny-1234 \
     scripts/AGENTS.md scripts/build_guest.sh scripts/cnb_git_askpass.sh \
     scripts/guest_artifact.py scripts/materialize_inputs.sh scripts/publish_guest.sh \

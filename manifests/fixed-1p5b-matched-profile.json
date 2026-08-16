@@ -4,6 +4,12 @@
     "name": "fixed-1p5b-matched",
     "source": "workloads/fixed-1p5b-matched",
     "install_path": "bin/guest-workload",
+    "local_files": [
+      {
+        "source": "workloads/guest_wait_state.py",
+        "install_path": "bin/guest-wait-state"
+      }
+    ],
     "files": [
       {
         "source": "cxlmemsim/guest/cxl-gpu-case",

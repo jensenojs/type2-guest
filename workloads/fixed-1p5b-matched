@@ -273,6 +273,7 @@ printf '%s\n' "$begin_ack"
 readonly CASE_EPOCH=${BASH_REMATCH[1]}
 
 printf '=== TYPE2_MODEL_RUN_BEGIN oracle_identity=%s ===\n' "$ORACLE_IDENTITY"
+readonly GUEST_WAIT_STATE_TOOL=/bin/guest-wait-state
 guest_process_maps_status=not-requested
 guest_process_maps_reason=
 guest_process_maps_path=
@@ -304,14 +305,24 @@ runner_args=(
 if [[ -n $TENSOR_BUFFER_OVERRIDES ]]; then
     runner_args+=(--override-tensor "$TENSOR_BUFFER_OVERRIDES")
 fi
-if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+if [[ $GUEST_PROCESS_MAPS == 1 || $GUEST_WAIT_STATE == 1 ]]; then
     env "${env_args[@]}" \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
         "${runner_args[@]}" \
         >"$MODEL_STDOUT" 2>"$MODEL_STDERR" &
     runner_pid=$!
-    maps_file=$guest_process_maps_dir/llama-$runner_pid.maps
-    if [[ -r /proc/$runner_pid/maps && -e /proc/$runner_pid/exe ]]; then
+    if [[ $GUEST_WAIT_STATE == 1 ]]; then
+        [[ -f $GUEST_WAIT_STATE_TOOL ]] || die missing-guest-wait-state-tool
+        mkdir -p "$RUN_MOUNT/observations"
+        python3 "$GUEST_WAIT_STATE_TOOL" --pid "$runner_pid" \
+            --output "$RUN_MOUNT/observations/guest-wait-state.ndjson" \
+            --interval-seconds 1 --sample-limit 60 &
+        wait_state_pid=$!
+    fi
+    if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
+        maps_file=$guest_process_maps_dir/llama-$runner_pid.maps
+    fi
+    if [[ $GUEST_PROCESS_MAPS == 1 && -r /proc/$runner_pid/maps && -e /proc/$runner_pid/exe ]]; then
         if cat "/proc/$runner_pid/maps" >"$maps_file"; then
             if python3 - "$runner_pid" "/proc/$runner_pid/exe" "$maps_file" "$guest_process_maps_dir/llama-$runner_pid.json" <<'PY'
 import hashlib
@@ -377,6 +388,10 @@ PY
     fi
     wait "$runner_pid"
     run_rc=$?
+    if [[ $GUEST_WAIT_STATE == 1 ]]; then
+        wait "$wait_state_pid"
+        wait_state_rc=$?
+    fi
 else
     env "${env_args[@]}" \
         LD_LIBRARY_PATH=/opt/llama/bin:/usr/local/cuda/lib64:/lib:/usr/lib:/usr/lib64 \
@@ -385,6 +400,10 @@ else
     run_rc=$?
 fi
 set -e
+
+if [[ $GUEST_WAIT_STATE == 1 && ${wait_state_rc:-1} -ne 0 ]]; then
+    die "guest-wait-state-producer-failed:${wait_state_rc:-unavailable}"
+fi
 
 if [[ $GUEST_PROCESS_MAPS == 1 ]]; then
     printf '=== TYPE2_GUEST_PROCESS_MAPS status=%s pid=%s maps=%s metadata=%s reason=%s ===\n' \

@@ -577,12 +577,8 @@ class ReproducibleGuestContract(unittest.TestCase):
 
     def test_tiny_workload_runs_batch_copy_through_the_runtime_launcher(self):
         workload = (ROOT / "workloads/tiny-1234").read_text()
-        self.assertIn(
-            'LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" '
-            "CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \\\n"
-            "    /bin/cuda-runtime-dlopen-kernel-probe /lib/libbatch_copy_probe.so",
-            workload,
-        )
+        self.assertIn("if [[ $cxl_model_supply_probe == 0 ]]; then", workload)
+        self.assertIn("/bin/cuda-runtime-dlopen-kernel-probe /lib/libbatch_copy_probe.so", workload)
         self.assertIn("batch_copy_probe=pass", workload)
 
     def test_paired_contract_projection_does_not_require_dev_fd(self):

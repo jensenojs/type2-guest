@@ -210,7 +210,7 @@ readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
 mkdir -p "$MODEL_MOUNT"
-mount -t virtiofs -o ro "$MODEL_TAG" "$MODEL_MOUNT"
+mount -t virtiofs -o ro,dax=always "$MODEL_TAG" "$MODEL_MOUNT"
 [[ -f $MODEL ]] || die "missing-model:$MODEL_FILENAME"
 
 BINDING=

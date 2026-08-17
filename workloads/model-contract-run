@@ -146,7 +146,7 @@ if mode != "disabled":
 
 observation = contract["observation"]
 observation_keys = {
-    "cxl_resources", "first_token_numeric", "guest_cuda_calls", "guest_process_maps", "guest_wait_state", "cuda_sync_after_launch"
+    "cxl_resources", "first_token_numeric", "guest_cuda_calls", "guest_process_maps", "guest_wait_state", "cuda_sync_after_launch", "cuda_disable_graphs"
 }
 if set(observation) != observation_keys:
     raise SystemExit("observation has unexpected fields")
@@ -165,6 +165,7 @@ values = [
     "1" if observation["guest_wait_state"] else "0",
     "1" if observation["first_token_numeric"] else "0",
     "1" if observation["cuda_sync_after_launch"] else "0",
+    "1" if observation["cuda_disable_graphs"] else "0",
     oracle["identity"], oracle["stdout_sha256"], model_supply_route, mode,
 ]
 if mode != "disabled":
@@ -179,7 +180,7 @@ then
 fi
 mapfile -d '' -t fields <"$CONTRACT_FIELDS"
 rm -f "$CONTRACT_FIELDS"
-[[ ${#fields[@]} -eq 26 || ${#fields[@]} -eq 29 ]] || die malformed-run-contract-projection
+[[ ${#fields[@]} -eq 27 || ${#fields[@]} -eq 30 ]] || die malformed-run-contract-projection
 
 readonly PROTOCOL=${fields[0]} RUN_INSTANCE_ID=${fields[1]} CONTRACT_BINDING=${fields[2]}
 readonly MODEL_FILENAME=${fields[3]} MODEL_MOUNT=${fields[4]}
@@ -189,19 +190,19 @@ readonly N_GPU_LAYERS=${fields[11]} TEMPERATURE=${fields[12]} SEED=${fields[13]}
 readonly STDOUT_MODE=${fields[14]}
 readonly GUEST_PROCESS_MAPS=${fields[15]} GUEST_CUDA_CALLS=${fields[16]} CXL_RESOURCES=${fields[17]}
 readonly GUEST_WAIT_STATE=${fields[18]} FIRST_TOKEN_NUMERIC=${fields[19]}
-readonly CUDA_SYNC_AFTER_LAUNCH=${fields[20]}
-readonly ORACLE_IDENTITY=${fields[21]} EXPECTED_STDOUT_SHA256=${fields[22]}
-readonly MODEL_SUPPLY_ROUTE=${fields[23]} HTOD_ROUTE_MODE=${fields[24]}
+readonly CUDA_SYNC_AFTER_LAUNCH=${fields[20]} CUDA_DISABLE_GRAPHS=${fields[21]}
+readonly ORACLE_IDENTITY=${fields[22]} EXPECTED_STDOUT_SHA256=${fields[23]}
+readonly MODEL_SUPPLY_ROUTE=${fields[24]} HTOD_ROUTE_MODE=${fields[25]}
 if [[ $HTOD_ROUTE_MODE == disabled ]]; then
-    [[ ${#fields[@]} -eq 26 ]] || die malformed-disabled-data-route
+    [[ ${#fields[@]} -eq 27 ]] || die malformed-disabled-data-route
     readonly HTOD_ROUTE_MIN_BYTES= HTOD_ROUTE_PREFIX_BYTES= HTOD_ROUTE_TOTAL_BYTES=
-    readonly TENSOR_BUFFER_OVERRIDES=${fields[25]}
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[26]}
 else
-    [[ ${#fields[@]} -eq 29 ]] || die malformed-bounded-data-route
-    readonly HTOD_ROUTE_MIN_BYTES=${fields[25]}
-    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[26]}
-    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[27]}
-    readonly TENSOR_BUFFER_OVERRIDES=${fields[28]}
+    [[ ${#fields[@]} -eq 30 ]] || die malformed-bounded-data-route
+    readonly HTOD_ROUTE_MIN_BYTES=${fields[26]}
+    readonly HTOD_ROUTE_PREFIX_BYTES=${fields[27]}
+    readonly HTOD_ROUTE_TOTAL_BYTES=${fields[28]}
+    readonly TENSOR_BUFFER_OVERRIDES=${fields[29]}
 fi
 [[ $STDOUT_MODE == generated-only || $STDOUT_MODE == prompt-and-generated ]] || die invalid-stdout-mode
 [[ $MODEL_SUPPLY_ROUTE == gpu-resident || $MODEL_SUPPLY_ROUTE == selected-htod || $MODEL_SUPPLY_ROUTE == cxl-direct ]] || die invalid-model-supply-route
@@ -211,6 +212,7 @@ fi
 [[ $GUEST_WAIT_STATE == 0 || $GUEST_WAIT_STATE == 1 ]] || die invalid-guest-wait-state-policy
 [[ $FIRST_TOKEN_NUMERIC == 0 || $FIRST_TOKEN_NUMERIC == 1 ]] || die invalid-first-token-numeric-policy
 [[ $CUDA_SYNC_AFTER_LAUNCH == 0 || $CUDA_SYNC_AFTER_LAUNCH == 1 ]] || die invalid-sync-after-launch-policy
+[[ $CUDA_DISABLE_GRAPHS == 0 || $CUDA_DISABLE_GRAPHS == 1 ]] || die invalid-disable-graphs-policy
 readonly MODEL=$MODEL_MOUNT/$MODEL_FILENAME
 readonly MODEL_STDOUT=/tmp/fixed-1p5b.stdout
 readonly MODEL_STDERR=/tmp/fixed-1p5b.stderr
@@ -317,6 +319,7 @@ env_args=(
     GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"
     GGML_TOKEN_OBSERVATION="$FIRST_TOKEN_NUMERIC"
     CXL_CUDA_SYNC_AFTER_LAUNCH="$CUDA_SYNC_AFTER_LAUNCH"
+    GGML_CUDA_DISABLE_GRAPHS="$CUDA_DISABLE_GRAPHS"
 )
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
 if [[ $GUEST_CUDA_CALLS == 1 ]]; then

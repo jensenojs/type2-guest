@@ -392,7 +392,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             self.assertNotIn(forbidden, init)
 
     def test_fixed_profile_contains_direct_command_inputs(self):
-        profile = json.loads((ROOT / "manifests/fixed-1p5b-matched-profile.json").read_text())
+        profile = json.loads((ROOT / "manifests/model-contract-run-profile.json").read_text())
         self.assertTrue({
             "/usr/bin/env",
             "/usr/bin/ls",
@@ -404,14 +404,14 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertNotIn("/usr/lib/x86_64-linux-gnu/libnccl.so.2", profile["userland"])
 
     def test_fixed_workload_reports_process_output_before_case_end(self):
-        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        workload = (ROOT / "workloads/model-contract-run").read_text()
         self.assertLess(
             workload.index("=== TYPE2_MODEL_STDERR_BEGIN ==="),
             workload.index("end_ack=$($CASE_CONTROL end"),
         )
 
     def test_fixed_workload_maps_observation_is_independent_and_before_wait(self):
-        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        workload = (ROOT / "workloads/model-contract-run").read_text()
         self.assertIn('observation["guest_process_maps"]', workload)
         self.assertIn("/proc/$runner_pid/maps", workload)
         self.assertIn("/proc/$runner_pid/exe", workload)
@@ -420,8 +420,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertNotIn("QEMU_PROFILE", workload)
 
     def test_fixed_workload_captures_boot_scoped_cxl_resources_before_case(self):
-        profile = json.loads((ROOT / "manifests/fixed-1p5b-matched-profile.json").read_text())
-        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        profile = json.loads((ROOT / "manifests/model-contract-run-profile.json").read_text())
+        workload = (ROOT / "workloads/model-contract-run").read_text()
         self.assertEqual(
             profile["workload"]["component_trees"],
             [{
@@ -454,7 +454,7 @@ class ReproducibleGuestContract(unittest.TestCase):
             {
                 "build_root": "none",
                 "entrypoint": "scripts/run_local_component.sh",
-                "profile": "manifests/fixed-1p5b-matched-profile.json",
+                "profile": "manifests/model-contract-run-profile.json",
                 "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
                 "output_manifest": "component/outputs/guest/guest-build-manifest.json",
             },
@@ -553,7 +553,7 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("=== KIMI_SAME_VM_PAIRED_GUEST_DONE ===", workload)
 
     def test_fixed_workload_maps_wait_for_the_type2_cuda_producer(self):
-        workload = (ROOT / "workloads/fixed-1p5b-matched").read_text()
+        workload = (ROOT / "workloads/model-contract-run").read_text()
         self.assertIn('and "/lib/libcuda.so.1" in maps_text', workload)
         self.assertIn('runner_args+=(--no-display-prompt)', workload)
         self.assertIn('GGML_CUDA_BATCH_COPY="$batch_copy"', workload)

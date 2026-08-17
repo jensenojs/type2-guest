@@ -6,7 +6,7 @@
   "development_execution": {
     "build_root": "none",
     "entrypoint": "scripts/run_local_component.sh",
-    "profile": "manifests/fixed-1p5b-matched-profile.json",
+    "profile": "manifests/model-contract-run-profile.json",
     "inputs": [
       "linux-cxl-type2",
       "cxlmemsim",

@@ -1,8 +1,8 @@
 {
   "component": "type2-fixed-1p5b-guest",
   "workload": {
-    "name": "fixed-1p5b-matched",
-    "source": "workloads/fixed-1p5b-matched",
+    "name": "model-contract-run",
+    "source": "workloads/model-contract-run",
     "install_path": "bin/guest-workload",
     "local_files": [
       {

@@ -12,7 +12,7 @@ build_guest.sh
   消费已materialize的formal kernel、guest shim、固定userland和单一tracked workload
   → bzImage + initrd.cpio.gz + guest-build-manifest.json
 
-fixed-1p5b-matched profile
+model-contract-run profile
   复用build/verify/publish入口组装固定1.5B guest机制；模型、推理参数和guest_process_maps observation只由cxl-lab运行时只读挂载与run-contract提供
 
 build_publish_guest.sh

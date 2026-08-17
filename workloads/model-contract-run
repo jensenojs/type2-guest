@@ -313,6 +313,7 @@ env_args=(
     GGML_CUDA_BATCH_COPY="$batch_copy"
     CXL_CUDA_DIRECT_SOURCE="$direct_source"
     GGML_NUMERIC_OBSERVATION="$FIRST_TOKEN_NUMERIC"
+    GGML_TOKEN_OBSERVATION="$FIRST_TOKEN_NUMERIC"
 )
 readonly CUDA_OBSERVATION_LOG=/tmp/fixed-1p5b.cuda-observation.log
 if [[ $GUEST_CUDA_CALLS == 1 ]]; then

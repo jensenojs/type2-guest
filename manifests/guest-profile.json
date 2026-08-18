@@ -64,7 +64,7 @@
   "inputs": {
     "concordia": {
       "control_repository": "https://cnb.cool/gevico.online/jensen/concordia.git",
-      "control_commit": "8052701156ee7c11e98de59a232b0a6cbefed9e0",
+      "control_commit": "366324fc3ee97b24c8b0c6e0358fc498957844ef",
       "manifest_path": "manifests/artifacts/concordia.json",
       "artifact": {
         "repository": "docker.cnb.cool/gevico.online/jensen/concordia",

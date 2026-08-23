@@ -10,7 +10,8 @@ import stat
 from typing import Any
 
 
-FILES = ("bzImage", "initrd.cpio.gz")
+GUEST_FILES = ("bzImage", "initrd.cpio.gz")
+ARTIFACT_FILES = (*GUEST_FILES, "guest-build-manifest.json")
 
 
 def load(path: Path) -> dict[str, Any]:
@@ -49,7 +50,7 @@ def expected_shape(profile: dict[str, Any]) -> list[dict[str, Any]]:
     outputs = profile.get("outputs")
     if not isinstance(outputs, list):
         raise SystemExit("guest profile outputs must be an array")
-    if [item.get("path") for item in outputs] != list(FILES):
+    if [item.get("path") for item in outputs] != list(GUEST_FILES):
         raise SystemExit("guest profile output set mismatch")
     expected = []
     for item in outputs:
@@ -63,7 +64,8 @@ def create(args: argparse.Namespace) -> None:
     payload = Path(args.payload)
     profile_path = Path(args.profile)
     contract_path = Path(args.contract)
-    build_manifest = load(Path(args.build_manifest))
+    build_manifest_path = Path(args.build_manifest)
+    build_manifest = load(build_manifest_path)
     profile = load(profile_path)
     contract = load(contract_path)
     profile_component = profile.get("component")
@@ -73,8 +75,10 @@ def create(args: argparse.Namespace) -> None:
     if profile_component != contract_component:
         raise SystemExit("guest profile and artifact contract components differ")
     shape = expected_shape(profile)
-    files = [file_fact(payload / name, name) for name in FILES]
-    actual_shape = [{key: item[key] for key in ("path", "type", "mode")} for item in files]
+    guest_files = [file_fact(payload / name, name) for name in GUEST_FILES]
+    actual_shape = [
+        {key: item[key] for key in ("path", "type", "mode")} for item in guest_files
+    ]
     if actual_shape != shape:
         raise SystemExit("guest payload shape differs from profile")
     profile_sha = hashlib.sha256(canonical(profile)).hexdigest()
@@ -94,8 +98,13 @@ def create(args: argparse.Namespace) -> None:
             "profile_sha256": profile_sha,
             "toolchain_image": contract["toolchain_image"],
         },
-        "guest": build_manifest,
-        "files": files,
+        "files": sorted(
+            [
+                *guest_files,
+                file_fact(build_manifest_path, "guest-build-manifest.json"),
+            ],
+            key=lambda item: item["path"],
+        ),
     }
     Path(args.output).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
 
@@ -104,24 +113,16 @@ def verify_directory(args: argparse.Namespace) -> None:
     directory = Path(args.directory)
     manifest = load(Path(args.manifest))
     names = sorted(path.name for path in directory.iterdir())
-    if names != sorted(FILES):
+    if names != sorted(ARTIFACT_FILES):
         raise SystemExit(f"unexpected restored guest file set: {names}")
     declared = {item["path"]: item for item in manifest.get("files", [])}
-    if sorted(declared) != sorted(FILES):
+    if sorted(declared) != sorted(ARTIFACT_FILES):
         raise SystemExit("guest artifact manifest file set mismatch")
-    for name in FILES:
+    for name in ARTIFACT_FILES:
         actual = file_fact(directory / name, name)
         if actual != declared[name]:
             raise SystemExit(f"restored guest identity mismatch: {name}")
     print("guest_artifact_files=pass")
-
-
-def extract_build_manifest(args: argparse.Namespace) -> None:
-    manifest = load(Path(args.manifest))
-    guest = manifest.get("guest")
-    if not isinstance(guest, dict):
-        raise SystemExit("artifact manifest lacks guest build facts")
-    Path(args.output).write_text(json.dumps(guest, indent=2, sort_keys=True) + "\n")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -139,10 +140,6 @@ def parser() -> argparse.ArgumentParser:
     verify_command.add_argument("--manifest", required=True)
     verify_command.add_argument("--directory", required=True)
     verify_command.set_defaults(func=verify_directory)
-    extract_command = commands.add_parser("extract-build-manifest")
-    extract_command.add_argument("--manifest", required=True)
-    extract_command.add_argument("--output", required=True)
-    extract_command.set_defaults(func=extract_build_manifest)
     return root
 
 

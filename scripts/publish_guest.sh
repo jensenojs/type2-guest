@@ -10,7 +10,7 @@ usage() {
 hint() {
     cat <<'EOF'
 agent_hint=problem=A guest payload needs an immutable OCI identity tied to exactly the profile that produced its initrd.
-agent_hint=role=Packages the two verified guest output files, records the exact source/profile/contract/build manifest, and emits one explicitly named component-candidate descriptor.
+agent_hint=role=Packages the verified guest payload and its existing build manifest, records exact source/profile/contract identity, and emits one explicitly named component-candidate descriptor.
 agent_hint=identity=The profile component and artifact-contract component must match. Kimi and tiny guests therefore publish as distinct component identities even though they use the same assembler.
 agent_hint=proves=One deterministic OCI artifact can be fresh-pulled by pull_guest.sh. It does not prove a guest boot or runtime behavior.
 agent_hint=next=Use component_candidate.py stage with this profile/contract, then the matching fresh-pull event.
@@ -77,12 +77,13 @@ rm -rf "$WORK"
 mkdir -p "$STAGE"
 install -m 0644 "$BUILD/bzImage" "$STAGE/bzImage"
 install -m 0644 "$BUILD/initrd.cpio.gz" "$STAGE/initrd.cpio.gz"
+install -m 0644 "$BUILD/guest-build-manifest.json" "$STAGE/guest-build-manifest.json"
 python3 "$ROOT/scripts/guest_artifact.py" create-manifest \
     --payload "$STAGE" --profile "$PROFILE" --contract "$CONTRACT" \
     --build-manifest "$BUILD/guest-build-manifest.json" \
     --source-commit "$SOURCE_COMMIT" --output "$WORK/manifest.json"
 
-printf 'bzImage\0initrd.cpio.gz\0' >"$WORK/archive-files.list"
+printf 'bzImage\0guest-build-manifest.json\0initrd.cpio.gz\0' >"$WORK/archive-files.list"
 tar --format=posix --directory="$STAGE" --no-recursion \
     --mtime=@0 --owner=0 --group=0 --numeric-owner \
     --pax-option=delete=atime,delete=ctime --null \

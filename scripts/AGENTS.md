@@ -35,7 +35,7 @@ materialize_inputs.sh
   development workspace可用重复的`--development-override INPUT:PATH=SOURCE`替换一个已经materialize的普通文件；脚本要求source checkout没有tracked diff，并把artifact原字节、override字节、source remote/commit/path写入materialization.json。正式发布不传该参数
 
 guest_artifact.py / publish_guest.sh / pull_guest.sh
-  生成两文件component-v1 OCI、结构化candidate输出并按digest独立fresh pull
+  生成component-v1 OCI；通用manifest只记录source、build与payload文件图，guest-build-manifest.json作为普通payload member由guest verifier直接消费
   `pull_guest.sh`默认重新执行完整initramfs验证；`--artifact-roundtrip`只供已在同一失败边界完成完整verify的`build_publish_guest.sh`使用，并打印不同的`component_artifact_roundtrip=pass`
 
 write_newc.py
@@ -65,7 +65,7 @@ pull_seed.sh
 
 ## Evidence Boundary
 
-source probe证明源码checkout；guest build证明组装关系；component fresh pull证明两文件及其内部文件图可按digest恢复；seed fresh pull只证明历史三文件可恢复。任何脚本都不能单独证明QEMU启动、9P、Type-2 discovery、tiny、固定1.5B、Kimi或tps。跨组件运行与输出diff由cxl-lab统一run入口负责。
+source probe证明源码checkout；guest build证明组装关系；component fresh pull证明guest payload及其内部文件图可按digest恢复；seed fresh pull只证明历史三文件可恢复。任何脚本都不能单独证明QEMU启动、9P、Type-2 discovery、tiny、固定1.5B、Kimi或tps。跨组件运行与输出diff由cxl-lab统一run入口负责。
 
 ## Change Discipline
 

@@ -13,7 +13,7 @@
       "llama-cpp",
       "cxlagent"
     ],
-    "output_manifest": "component/outputs/guest/guest-build-manifest.json"
+    "output_manifest": "component/outputs/manifest.json"
   },
   "oras_image": "ghcr.io/oras-project/oras@sha256:a4c54befd87d0366e0ba3ac3a9536a5288c8a3735acd3b635cdace59a2c559c8",
   "artifact_type": "application/vnd.gevico.cxl.component.v1",

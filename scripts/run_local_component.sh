@@ -43,10 +43,11 @@ done
 [[ -d $cache_root ]] || die "cache root is not a directory: $cache_root"
 
 readonly ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-readonly OUTPUT=$execution_root/outputs/guest
+readonly OUTPUTS=$execution_root/outputs
+readonly OUTPUT=$OUTPUTS/payload
 readonly COMPOSED=$execution_root/inputs
 readonly EFFECTIVE_PROFILE=$execution_root/effective-profile.json
-mkdir -p "$execution_root/outputs"
+mkdir -p "$OUTPUTS"
 python3 "$ROOT/scripts/compose_component_inputs.py" compose \
     --profile "$profile" \
     --component "linux-cxl-type2=$linux_cxl_type2" \
@@ -112,4 +113,11 @@ for relative in sorted(expected):
 PY
 CCACHE_DIR=$cache_root bash "$ROOT/scripts/build_guest.sh" --profile "$EFFECTIVE_PROFILE" "$COMPOSED" "$OUTPUT"
 bash "$ROOT/scripts/verify_guest.sh" --profile "$EFFECTIVE_PROFILE" "$OUTPUT" "$OUTPUT/guest-build-manifest.json"
-printf 'local_component=pass\noutput_manifest=%s\n' "$OUTPUT/guest-build-manifest.json"
+python3 "$ROOT/scripts/guest_artifact.py" create-manifest \
+    --payload "$OUTPUT" \
+    --profile "$EFFECTIVE_PROFILE" \
+    --contract "$ROOT/manifests/type2-tiny-guest-artifact-contract.json" \
+    --build-manifest "$OUTPUT/guest-build-manifest.json" \
+    --source-commit "$(git -C "$ROOT" rev-parse HEAD)" \
+    --output "$OUTPUTS/manifest.json"
+printf 'local_component=pass\noutput_manifest=%s\n' "$OUTPUTS/manifest.json"

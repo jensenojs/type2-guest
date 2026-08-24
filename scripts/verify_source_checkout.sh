@@ -13,13 +13,11 @@ for path in \
     docs/specs/reproducible-guest.md \
     manifests/artifact-contract.json manifests/guest-profile.json \
     manifests/type2-tiny-guest-artifact-contract.json manifests/tiny-1234-profile.json \
-    manifests/type2-fixed-1p5b-guest-artifact-contract.json manifests/model-contract-run-profile.json \
     rootfs/init rootfs/guest_poweroff.c workloads/model-contract-run workloads/guest_wait_state.py \
     workloads/model-share-probe workloads/tiny-1234 \
-    scripts/AGENTS.md scripts/build_guest.sh scripts/cnb_git_askpass.sh \
-    scripts/guest_artifact.py scripts/materialize_inputs.sh scripts/publish_guest.sh \
-    scripts/write_newc.py \
-    scripts/pull_guest.sh scripts/verify_guest.sh; do
+    scripts/AGENTS.md scripts/build_guest.sh scripts/compose_component_inputs.py \
+    scripts/run_cnb_component.sh scripts/run_local_component.sh scripts/write_newc.py \
+    scripts/verify_guest.sh; do
     [[ -f "$ROOT/$path" ]] || { printf 'error: missing source file: %s\n' "$path" >&2; exit 1; }
 done
 
@@ -27,12 +25,10 @@ python3 -m json.tool "$ROOT/manifests/artifact-contract.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/guest-profile.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/type2-tiny-guest-artifact-contract.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/tiny-1234-profile.json" >/dev/null
-python3 -m json.tool "$ROOT/manifests/type2-fixed-1p5b-guest-artifact-contract.json" >/dev/null
-python3 -m json.tool "$ROOT/manifests/model-contract-run-profile.json" >/dev/null
-for script in build_guest.sh cnb_git_askpass.sh materialize_inputs.sh publish_guest.sh pull_guest.sh verify_guest.sh verify_source_checkout.sh; do
+for script in build_guest.sh run_cnb_component.sh run_local_component.sh verify_guest.sh verify_source_checkout.sh; do
     bash -n "$ROOT/scripts/$script"
 done
-python3 -m compileall -q "$ROOT/scripts/guest_artifact.py" "$ROOT/scripts/write_newc.py"
+python3 -m compileall -q "$ROOT/scripts/compose_component_inputs.py" "$ROOT/scripts/write_newc.py"
 python3 -m unittest discover -s "$ROOT/tests" -p 'test_*.py'
 
 [[ -z $(git -C "$ROOT" status --porcelain=v1 --untracked-files=all) ]] || {

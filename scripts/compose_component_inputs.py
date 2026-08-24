@@ -184,30 +184,6 @@ def materialize_source_files(
     return result
 
 
-def materialize_official_source_files(
-    profile_path: Path, inputs: Path, output: Path
-) -> list[dict[str, object]]:
-    profile = json.loads(profile_path.read_text())
-    identities: dict[str, object] = {}
-    payloads: dict[str, Path] = {}
-    for name, consumer in sorted(profile["inputs"].items()):
-        payload = inputs / name
-        if not payload.is_dir() or payload.is_symlink():
-            fail(f"materialized component payload must be a real directory: {name}")
-        artifact = consumer.get("artifact")
-        if not isinstance(artifact, dict):
-            fail(f"profile input has no artifact identity: {name}")
-        commit = artifact.get("source_commit")
-        if not isinstance(commit, str) or len(commit) != 40 or any(c not in HEX for c in commit):
-            fail(f"profile input has invalid artifact source commit: {name}")
-        payloads[name] = payload
-        identities[name] = {
-            "source_commit": commit,
-            "manifest": {"files": file_facts(payload)},
-        }
-    return materialize_source_files(source_file_plan(profile, identities), payloads, output, identities)
-
-
 def parse_binding(value: str) -> tuple[str, Path]:
     name, separator, raw_path = value.partition("=")
     if not separator or not name or not raw_path or "/" in name or name in {".", ".."}:
@@ -260,71 +236,21 @@ def compose(profile_path: Path, bindings: list[str], output: Path, effective_pro
     )
 
 
-def adopt(name: str, payload: Path, guest_manifest_path: Path, output: Path) -> None:
-    if output.exists() or output.is_symlink():
-        fail(f"output already exists: {output}")
-    if not payload.is_dir() or payload.is_symlink():
-        fail(f"payload must be a real directory: {payload}")
-    guest_manifest = json.loads(guest_manifest_path.read_text())
-    materialization = guest_manifest.get("materialization")
-    if not isinstance(materialization, dict):
-        fail("guest manifest has no materialization identity")
-    component = materialization.get("inputs", {}).get(name)
-    if not isinstance(component, dict) or not isinstance(component.get("artifact"), dict):
-        fail(f"guest manifest has no exact component identity: {name}")
-    identity = component["artifact"]
-    output.mkdir(parents=True)
-    shutil.copytree(payload, output / "payload", symlinks=True)
-    manifest = {
-        "component": name,
-        "files": file_facts(output / "payload"),
-        "source": {"official_artifact": identity},
-    }
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    subparsers = parser.add_subparsers(dest="command", required=True)
-    compose_parser = subparsers.add_parser("compose")
-    compose_parser.add_argument("--profile", type=Path, required=True)
-    compose_parser.add_argument("--component", action="append", default=[])
-    compose_parser.add_argument("--output", type=Path, required=True)
-    compose_parser.add_argument("--effective-profile", type=Path, required=True)
-    adopt_parser = subparsers.add_parser("adopt")
-    adopt_parser.add_argument("--component", required=True)
-    adopt_parser.add_argument("--payload", type=Path, required=True)
-    adopt_parser.add_argument("--guest-manifest", type=Path, required=True)
-    adopt_parser.add_argument("--output", type=Path, required=True)
-    sources_parser = subparsers.add_parser("materialize-sources")
-    sources_parser.add_argument("--profile", type=Path, required=True)
-    sources_parser.add_argument("--inputs", type=Path, required=True)
-    sources_parser.add_argument("--facts-out", type=Path, required=True)
+    parser = argparse.ArgumentParser(
+        description="Compose one Guest input tree from exact standard component products."
+    )
+    parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--component", action="append", default=[])
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--effective-profile", type=Path, required=True)
     args = parser.parse_args()
-    if args.command == "compose":
-        compose(
-            args.profile.resolve(strict=True),
-            args.component,
-            args.output.resolve(),
-            args.effective_profile.resolve(),
-        )
-    elif args.command == "adopt":
-        adopt(
-            args.component,
-            args.payload.resolve(strict=True),
-            args.guest_manifest.resolve(strict=True),
-            args.output.resolve(),
-        )
-    else:
-        facts_out = args.facts_out.resolve()
-        if facts_out.exists() or facts_out.is_symlink():
-            fail(f"source facts output already exists: {facts_out}")
-        facts = materialize_official_source_files(
-            args.profile.resolve(strict=True),
-            args.inputs.resolve(strict=True),
-            args.inputs.resolve(strict=True),
-        )
-        facts_out.write_text(json.dumps(facts, indent=2, sort_keys=True) + "\n")
+    compose(
+        args.profile.resolve(strict=True),
+        args.component,
+        args.output.resolve(),
+        args.effective_profile.resolve(),
+    )
 
 
 if __name__ == "__main__":

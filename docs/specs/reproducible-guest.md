@@ -25,32 +25,31 @@ tracked init + one workload ─────────┘       -> bzImage + in
 
 ## 输入与身份
 
-`manifests/guest-profile.json`同时绑定：
+Formal与Tiny profile分别绑定：
 
-- 输入组件控制仓与manifest commit；
 - 输入OCI的repository、digest、source、profile、archive与manifest hash；
 - toolchain userland绝对路径；
 - tracked init和单一workload；
 - 最终两文件shape。
 
-`materialize_inputs.sh`从private sibling仓库checkout exact control commit，要求其正式artifact manifest与guest profile逐字段相同，再调用各组件自己的`pull_component.sh`。type2-guest不复制kernel或CXLMemSim的OCI解释与局部验证逻辑。
+每个`inputs.<name>`只含上述六字段artifact。generic control按digest恢复并验证`outputs/manifest.json + outputs/payload/`；`compose_component_inputs.py`再核对component、source identity与完整文件图。type2-guest不克隆上游控制仓，不调用producer puller，也不复制OCI、archive或cache实现。
 
-`build_guest.sh`不访问网络。它只消费materialized directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`。固定toolchain没有稳定的`poweroff`路径，本仓的tracked `guest_poweroff.c`直接调用Linux power-off reboot command并安装为`/sbin/poweroff`；其编译结果和动态依赖进入initramfs文件图。全部文件mtime归零后，`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid/gid/mtime写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，不能满足byte-identical，因此不作为归档producer。CNB对同一输入连续构建两次并逐字节比较两份输出与build manifest。
+`build_guest.sh`不访问网络。它只消费compose后的directories，从空tree复制userland与`ldd`给出的完整动态依赖，把guest shim安装为`/lib/libcuda.so.1`。固定toolchain没有稳定的`poweroff`路径，本仓的tracked `guest_poweroff.c`直接调用Linux power-off reboot command并安装为`/sbin/poweroff`；其编译结果和动态依赖进入initramfs文件图。全部文件mtime归零后，`write_newc.py`按规范化路径排序并分配稳定递增inode，固定uid、gid和mtime写newc，再由`gzip -n`生成initrd。直接调用GNU cpio仍会把宿主文件系统inode写入header，因此不作为归档producer。
 
 ### GGML public graph 的构建合同
 
 `tiny-1234`中的`C_ggml`需要一个实际调用公开GGML API的guest executable。这个需求不能由单独安装GGML DSO满足：编译时还需要与DSO匹配的公开头文件，运行时还需要将生成的ELF与动态依赖放入initrd。profile通过`source_files`声明两项由组件source commit拥有的构造输入：CXLMemSim的`ggml_flash_attn_ext_trigger.cpp`和llama-cpp的`ggml/include`。它还在`workload.files`中声明同一profile llama component的`libggml-cuda.so.0`、`libggml-base.so.0`和`libggml.so.0`。
 
-materializer为每个source tree保存source commit、相对路径、安装路径、逐文件大小与SHA256。builder要求这些事实与profile的canonical SHA256一一对应，使用抽取出的headers和libraries编译trigger，固定RPATH为`/opt/llama/bin`，再以该library目录作为`ldd`解析上下文收集闭包。verify阶段解开initrd并要求`bin/ggml-flash-attn-ext-trigger`存在。由此得到的build manifest能沿着`executable -> source/header/library -> source commit/component artifact`反向恢复每个输入字节。
+composer为每个source tree保存source commit、相对路径、安装路径、逐文件大小与SHA256。builder要求这些事实与effective profile一一对应，使用抽取出的headers和libraries编译trigger，固定RPATH为`/opt/llama/bin`，再以该library目录作为`ldd`解析上下文收集闭包。verify阶段解开initrd并要求`bin/ggml-flash-attn-ext-trigger`存在。由此得到的build manifest能沿着`executable -> source/header/library -> source commit/component artifact`反向恢复每个输入字节。
 
 该合同只描述guest文件图怎样产生。真实L40上是否完成CUDA backend init、graph compute、synchronize和数值oracle，由cxl-lab的Type-2 tiny run verifier根据连续guest/QEMU日志签署。
 
-build manifest保存profile component、profile hash、direct artifact materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。`build_guest.sh`与`verify_guest.sh`都要求这个 component 等于显式profile的 component；publisher也重复检查该等式后才写 OCI manifest。OCI repository以当前Git仓为根：正式Kimi guest使用`docker.cnb.cool/gevico.online/jensen/type2-guest`，独立tiny guest使用它的`/type2-tiny-guest`子路径。OCI manifest把该build manifest和两文件事实一起保存；archive仍只含`bzImage`与`initrd.cpio.gz`。
+build manifest保存profile component、profile hash、direct component materialization、workload、完整initramfs普通文件与symlink事实，以及两份输出hash。`build_guest.sh`与`verify_guest.sh`都要求这个component等于显式profile。generic component owner随后在`component/outputs/manifest.json`记录source、build与`outputs/payload/`完整文件图；正式Kimi Guest发布到`docker.cnb.cool/gevico.online/jensen/type2-guest`，Tiny发布到其`/type2-tiny-guest`子路径。
 
 ## 发布与失败语义
 
-publisher生成确定性`component.tar.zst`和manifest，输出结构化`CNB_OUTPUT component-candidate`。cxl-lab的candidate工具stage后，独立fresh-pull event固定读取`type2-guest.candidate.json`；它按digest恢复、验证OCI与profile/source身份、重新解包initrd并逐项比较文件图，通过后才允许promotion。
+generic artifact owner从passing `execution.json`生成确定性archive与manifest，push后立即按digest fresh restore，并输出带runtime identity的结构化component candidate。Guest没有第二publisher、puller或独立fresh-pull event；publication policy只消费该candidate。
 
-以下任一情况直接失败：input manifest漂移、动态依赖`not found`、输出目录已存在、opaque seed被读取、init或workload不一致、两次initrd不同、archive多出文件、candidate source/profile不匹配。没有base initrd、base payload、占位payload.ext4、运行时shim替换、host/native/CPU fallback。
+以下任一情况直接失败：artifact identity或input manifest漂移、动态依赖`not found`、输出目录已存在、init或workload不一致、archive多出文件、candidate source/profile不匹配。没有base initrd、base payload、占位payload.ext4、运行时shim替换、host/native/CPU fallback。
 
 这组证据只能证明guest字节可重建和恢复。模型virtiofs、结果9P、只读、Type-2 tiny、Kimi correctness与TPS由cxl-lab运行任务证明。

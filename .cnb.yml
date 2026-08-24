@@ -1,164 +1,84 @@
-# Shared checkout and artifact environment. Events below state only their workload and resource differences.
+# Every component event uses the same installed harness runtime and Guest-owned entrypoint.
 .type2-guest-source: &type2-guest-source
   submodules: false
   lfs: false
 
 .type2-guest-component-tools: &type2-guest-component-tools
-  image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:33b54e1b570392d61267f75442a77a28bcb49d5b8bf45ef6542c0d386bc602a1
+  image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:7d8a2483ef3e104213cb4dba76f49536100645e58ac1987eb17b61f2b4f158eb
   volumes:
     - type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write
-    - type2-guest-materialized:/cache/type2-guest/materialized:copy-on-write
 
 .type2-guest-docker-service: &type2-guest-docker-service
   - docker
 
 $:
-  # Verify that CNB checked out the exact source shape expected by this component.
   api_trigger_source_probe:
     - git: *type2-guest-source
       runner:
         cpus: 2
       docker: *type2-guest-component-tools
       stages:
-        - name: verify type2 guest source checkout
+        - name: verify Type-2 Guest source checkout
           script: |
             bash scripts/verify_source_checkout.sh
 
-  # Restore the fixed guest seed by digest before guest assembly work.
-  api_trigger_seed_fresh_pull:
-    - git: *type2-guest-source
-      runner:
-        cpus: 2
-      docker: *type2-guest-component-tools
-      services: *type2-guest-docker-service
-      stages:
-        - name: pull and verify fixed 1.5B guest seed
-          script: |
-            ORAS_RUNTIME=docker bash scripts/pull_seed.sh \
-              manifests/artifacts/fixed-1p5b-seed.json \
-              "$PWD/.work/seed/fresh-pull"
-
-  # Build and publish only the formal Kimi guest when its profile changed alone.
   api_trigger_build_formal_guest:
     - git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
-      env:
-        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish formal Type-2 guest
+        - name: build verify publish and restore formal Type-2 Guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
-              manifests/guest-profile.json manifests/artifact-contract.json \
-              "$PWD/.work/formal-guest" guest formal-guest-candidate
+            bash scripts/run_cnb_component.sh \
+              manifests/artifact-contract.json \
+              manifests/guest-profile.json \
+              formal-guest-candidate
 
-  # Build and publish only the minute-scale guest when its profile changed alone.
   api_trigger_build_tiny_guest:
     - git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
-      env:
-        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish minute-scale Type-2 guest
+        - name: build verify publish and restore minute-scale Type-2 Guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
-              manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
-              "$PWD/.work/tiny-guest" guest tiny-guest-candidate
+            bash scripts/run_cnb_component.sh \
+              manifests/type2-tiny-guest-artifact-contract.json \
+              manifests/tiny-1234-profile.json \
+              tiny-guest-candidate
 
-  # Build both guests from the same exact commit in independent pipelines. Their
-  # named outputs remain part of one build, while the two large initrds assemble
-  # and round-trip through the registry concurrently.
   api_trigger_build_guest_components:
-    - name: build formal Type-2 guest
+    - name: build formal Type-2 Guest
       git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
-      env:
-        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish formal Type-2 guest
+        - name: build verify publish and restore formal Type-2 Guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
-              manifests/guest-profile.json manifests/artifact-contract.json \
-              "$PWD/.work/formal-guest" guest formal-guest-candidate
+            bash scripts/run_cnb_component.sh \
+              manifests/artifact-contract.json \
+              manifests/guest-profile.json \
+              formal-guest-candidate
 
-    - name: build minute-scale Type-2 guest
+    - name: build minute-scale Type-2 Guest
       git: *type2-guest-source
       runner:
         cpus: 4
       docker: *type2-guest-component-tools
-      env:
-        CCACHE_DIR: /cache/type2-guest/ccache
       services: *type2-guest-docker-service
       stages:
-        - name: build verify and publish minute-scale Type-2 guest
+        - name: build verify publish and restore minute-scale Type-2 Guest
           timeout: 2h
           script: |
-            bash scripts/build_publish_guest.sh --cache-root /cache/type2-guest/materialized \
-              manifests/tiny-1234-profile.json manifests/type2-tiny-guest-artifact-contract.json \
-              "$PWD/.work/tiny-guest" guest tiny-guest-candidate
-
-  # Pull the candidate artifact by digest into an empty directory and verify every file.
-  api_trigger_component_fresh_pull:
-    - git: *type2-guest-source
-      runner:
-        cpus: 2
-      docker: *type2-guest-component-tools
-      services: *type2-guest-docker-service
-      stages:
-        - name: fresh pull and verify Type-2 guest component
-          script: |
-            bash scripts/pull_guest.sh \
-              --profile manifests/guest-profile.json \
-              --contract manifests/artifact-contract.json \
-              manifests/artifacts/type2-guest.candidate.json \
-              "$PWD/.work/restored/type2-guest"
-
-  # Restore and verify the published Type-2 tiny guest artifact.
-  api_trigger_tiny_component_fresh_pull:
-    - git: *type2-guest-source
-      runner:
-        cpus: 2
-      docker: *type2-guest-component-tools
-      services: *type2-guest-docker-service
-      stages:
-        - name: fresh pull and verify Type-2 tiny guest component
-          script: |
-            bash scripts/pull_guest.sh \
-              --profile manifests/tiny-1234-profile.json \
-              --contract manifests/type2-tiny-guest-artifact-contract.json \
-              manifests/artifacts/type2-tiny-guest.candidate.json \
-              "$PWD/.work/restored/type2-tiny-guest"
-
-  # Verify both candidates from the same candidate commit and runner lifecycle.
-  api_trigger_guest_components_fresh_pull:
-    - git: *type2-guest-source
-      runner:
-        cpus: 2
-      docker: *type2-guest-component-tools
-      services: *type2-guest-docker-service
-      stages:
-        - name: fresh pull and verify formal Type-2 guest component
-          script: |
-            bash scripts/pull_guest.sh \
-              --profile manifests/guest-profile.json \
-              --contract manifests/artifact-contract.json \
-              manifests/artifacts/type2-guest.candidate.json \
-              "$PWD/.work/restored/type2-guest"
-        - name: fresh pull and verify minute-scale Type-2 guest component
-          script: |
-            bash scripts/pull_guest.sh \
-              --profile manifests/tiny-1234-profile.json \
-              --contract manifests/type2-tiny-guest-artifact-contract.json \
-              manifests/artifacts/type2-tiny-guest.candidate.json \
-              "$PWD/.work/restored/type2-tiny-guest"
+            bash scripts/run_cnb_component.sh \
+              manifests/type2-tiny-guest-artifact-contract.json \
+              manifests/tiny-1234-profile.json \
+              tiny-guest-candidate

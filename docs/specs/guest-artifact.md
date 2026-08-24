@@ -4,6 +4,8 @@ status: completed
 
 # Type-2 guest组装与制品边界
 
+> 本文记录最初从opaque seed迁出的历史切片，不是当前执行合同。文中提到的`manifests/inputs.json`、seed contract和fixed-name产品已经退出当前代码；当前Formal/Tiny输入与输出边界见仓库`AGENTS.md`、`README.md`和`docs/specs/reproducible-guest.md`。
+
 ## 问题与范围
 
 当前本地Type-2 tiny和固定1.5B已经通过，但kernel、initrd与payload来自历史build现场。固定1.5B runner还会复制opaque payload并在运行前替换shim。若继续沿用该路径，同一guest身份可以对应不同实际payload，CNB也无法从可销毁workspace恢复输入。

@@ -23,7 +23,7 @@ agent_hint=runtime=The model-contract-run guest contains no model or inference d
 agent_hint=identity=The output manifest binds canonical profile SHA256, exact materialization input identities, initramfs file graph, kernel, shim, workload, and source commit.
 agent_hint=loader=Declared userland owns stable guest paths. Recursive ldd dependencies may only fill undeclared system-library paths; Debian usrmerge aliases are normalized to /lib/x86_64-linux-gnu and build-workspace paths are rejected.
 agent_hint=proves=Deterministic guest assembly only. It does not prove guest boot, CUDA, Type-2 compute, Kimi correctness, or TPS.
-agent_hint=next=Run verify_guest.sh with the same --profile, then publish_guest.sh with the matching profile and artifact contract.
+agent_hint=next=Run verify_guest.sh with the same --profile; the generic component owner seals outputs/manifest.json and publishes by execution identity.
 EOF
 }
 

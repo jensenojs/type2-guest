@@ -31,10 +31,10 @@ cxl-lab selects every input and executes the formal paired contract.
 guest artifact 只提供可恢复的文件图；哪一组组件和模型进入一轮 QEMU run 由控制仓固定。继续追踪时使用：
 
 - [控制仓职责与组合边界](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/AGENTS.md)
-- [source、artifact、run与result字段](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/manifests/AGENTS.md)
-- [candidate、promotion与fresh-pull](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/artifacts/AGENTS.md)
-- [正式运行、observer与result发布](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/run/AGENTS.md)
-- [immutable result、core归档与materialize](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/manifests/results/AGENTS.md)
+- [source、component execution与artifact transport](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/control/workspace/AGENTS.md)
+- [CNB provider lifecycle](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/control/cnb/AGENTS.md)
+- [本lab workflow、result与trigger](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/workflow/AGENTS.md)
+- [观测、归约与报告](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/observation/AGENTS.md)
 
 ## Source Authority
 
@@ -42,33 +42,21 @@ CNB `gevico.online/jensen/type2-guest`是项目primary，GitHub `jensenojs/type2
 
 ## Input Model
 
-可重建guest的当前输入由`manifests/guest-profile.json`拥有。它绑定正式kernel与CXLMemSim artifact的控制commit和完整OCI身份、固定toolchain userland、tracked init、单一workload和两文件输出shape。`scripts/materialize_inputs.sh`调用每个输入组件自己的fresh-pull入口；本仓不重新解释上游payload。
+可重建guest的当前输入由Formal与Tiny各自的profile拥有。每个`inputs.<name>`只包含一个六字段`artifact`，固定repository、digest、source commit、profile、manifest与archive身份。控制仓提交、manifest路径、producer puller和缓存落点都不属于Guest业务身份；generic artifact owner按digest恢复并验证标准`outputs/manifest.json + outputs/payload/`产品。
 
-每个`inputs.<name>`的`control_commit`拥有descriptor与artifact contract，`artifact`固定digest、source commit及SHA256事实。`materialize_inputs.sh`要求该提交中的in-repo descriptor与profile artifact逐字段相等；`pull_guest.sh`再要求OCI manifest的`build.toolchain_image`等于当前artifact contract。前者阻止控制声明漂移，后者阻止不同工具链烘焙的guest进入恢复链。run manifest只选择运行输入，不能替换已写入guest的shim、llama或动态库；这些组件变更必须repin profile并重建guest。相关失败链与终审签署见[`cxl-lab/docs/evidence`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/kimi-same-vm-paired-acceptance-v4-cnb-a2o-1jvlac414.md)。
+Guest source commit封存profile原字节，component execution再封存profile hash。run manifest只能选择已经构建出的Guest artifact，不能替换已写入initramfs的shim、llama或动态库；这些组件变化必须先更新profile并重建Guest。相关失败链与终审签署见[`cxl-lab/docs/evidence`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/kimi-same-vm-paired-acceptance-v4-cnb-a2o-1jvlac414.md)。
 
 profile可额外声明`source_files`。每项把已声明input的`artifact.source_commit`中的一个相对文件或目录，按显式`install_path`提取到materialized输入的`source/`下，并把逐文件SHA256写入`materialization.json`。tiny profile用它取得GGML trigger源码和冻结llama的公开头文件，再由`build_guest.sh`链接同一profile已经materialize的GGML DSO。这样编译来源、头文件和运行库都能回指到同一组component identity；builder不读取本机checkout。
 
-`manifests/inputs.json`只保留两类历史事实：
-
-- `tiny_replay`保存cxl-lab历史LFS指针对应的四个已观察文件身份，只证明本地tiny现场。
-- `fixed_1p5b`保存最终本地1.5B run使用的kernel、opaque base initrd、opaque base payload、guest shim和组装输出身份。
-
-opaque seed是否可恢复、对应digest和fresh-pull结果由`manifests/`与`docs/evidence/`记录。不得从本地build目录猜测其构造输入，也不得把本地文件存在传播成CNB可恢复。
-
 ## Development Assembly Boundary
 
-artifact contract中的`development_execution`让cxl-lab调用本仓唯一的`run_local_component.sh`。合同分别接收`linux-cxl-type2`、`cxlmemsim`、`llama-cpp`和`cxlagent`。前三个输入必须是terminal component output；`compose_component_inputs.py`复验manifest、source identity和完整payload文件图后生成effective profile与materialization。CXLAgent继续按自己的package manifest复验并合入同一个输入树。本仓不得让调用者手抄payload路径来伪造这条级联。
+两个artifact contract都通过`development_execution`调用唯一的`run_local_component.sh`。Formal接收profile声明的Concordia、kernel、CXLMemSim与llama标准产品；Tiny只接收kernel、CXLMemSim与llama。`compose_component_inputs.py`复验每个`outputs/manifest.json`、source identity和完整payload文件图后生成effective profile与materialization。没有profile consumer的目录不能作为ambient输入进入Guest。
 
 ```text
-linux execution + cxlmemsim execution + llama execution
-                         |
-                         v
-              compose_component_inputs.py
-                         |
-cxlagent component-output ---------------------+
-                                                v
-                             build_guest.sh -> verify_guest.sh
-  -> guest component-output
+profile-declared standard component products
+  -> compose_component_inputs.py
+  -> build_guest.sh -> verify_guest.sh
+  -> outputs/manifest.json + outputs/payload/
   -> cxl-lab InputSet
 ```
 
@@ -93,23 +81,13 @@ cxlagent component-output ---------------------+
 
 这个组合形状用于在完整Kimi之前重放共享CUDA初始化和基础计算边界。它不读取Kimi模型，也不证明模型解析、真实Kimi tensor placement、Kimi kernel集合、paired隔离或输出一致。输入计数必须来自exact ELF collector；workload不自行猜测或计算该值。对应run spec、verifier、result发布和正式任务入口由cxl-lab拥有。
 
-`manifests/model-contract-run-profile.json`把固定1.5B的guest执行机制放入同一个可重建builder。artifact包含tracked workload、case control、llama和动态库，不包含模型、prompt、采样参数或stdout oracle。运行时由cxl-lab只读挂载`fixed-1p5b-model`，并在`paired-run/run-contract.json`中一次性提供模型文件名、prompt、`n_predict`、`ctx`、threads、GPU layers、temperature、seed和oracle identity。kernel cmdline只提供`cxl_fixed_binding`；cxl-lab从同一个run binding派生cmdline和QEMU case binding，workload从run contract读取并用该值建立case epoch。profile、artifact contract、builder、verifier和publisher继续使用现有component lifecycle。
-
-容量决定产生的tensor buffer override也属于同一run contract。guest只校验并把它投影为llama的单个`--override-tensor`参数；fit算法、buffer选择和默认值仍由exact llama fit与cxl-lab capacity producer拥有，guest不推导或补偿这些状态。
-
-该run contract分别声明guest CUDA call log、CUDA caller provenance和loader audit。workload只按`logs.guest_cuda_calls`、`logs.cuda_api_provenance`与`logs.loader_audit`三个必需布尔值启用对应producer，不在guest artifact中保存实验默认值。控制面改变这些policy时复用同一个guest artifact。各字段互不推导；它们不控制QEMU或Concordia日志，也不能由configured identity替代实际producer。
+`workloads/model-contract-run`保留为未晋升的Sweep研究源码。它没有当前profile、artifact contract或CNB event，不能被当作长期Guest产品。后续确有研究需求时，从一个明确workflow重新声明输入和正确性合同，不恢复fixed-name兼容路径。
 
 ## Correctness Boundary
 
 - source probe只证明仓库checkout与声明文件一致。
 - build/verify只证明guest文件由声明输入组装。
-- guest artifact fresh pull只证明文件可恢复。
+- generic artifact publish中的digest fresh restore只证明文件可恢复。
 - discovery、tiny `1234`、固定1.5B输出一致、Kimi correctness和tps必须由cxl-lab的独立运行任务证明。
 
 Kimi六分片始终由`cxl-models`恢复并以只读路径提供给guest；禁止复制进本仓、rootfs seed或guest OCI。
-
-## Opaque Seed Migration
-
-`docs/specs/guest-seed-artifact.md`定义固定1.5B已验证三文件的临时迁移合同。`publish_seed.sh`只在发布机上接收显式文件路径，重新计算身份并发布双blob OCI；`pull_seed.sh`只按digest恢复。该seed用于CNB TCG迁移探针，不能替代后续可重建guest。
-
-历史seed脚本与新component lifecycle并存但不互相消费。新build不得读取`manifests/inputs.json`、seed digest、base initrd或base payload。

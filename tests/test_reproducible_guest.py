@@ -93,32 +93,6 @@ class ReproducibleGuestContract(unittest.TestCase):
             self.assertEqual(facts[0]["files"][0]["path"], "one.c")
             self.assertEqual([item["path"] for item in facts[1]["files"]], ["a.h", "sub/b.h"])
 
-    def test_official_materializer_projects_source_files_from_verified_payloads(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            inputs = root / "inputs"
-            component = inputs / "component"
-            (component / "source").mkdir(parents=True)
-            (component / "source/trigger.cpp").write_bytes(b"trigger")
-            profile = root / "profile.json"
-            profile.write_text(json.dumps({
-                "inputs": {"component": {"artifact": {"source_commit": "e" * 40}}},
-                "source_files": [{
-                    "input": "component",
-                    "path": "source/trigger.cpp",
-                    "install_path": "declared/trigger.cpp",
-                }],
-            }))
-            facts = COMPOSE.materialize_official_source_files(profile, inputs, inputs)
-            self.assertEqual((inputs / "declared/trigger.cpp").read_bytes(), b"trigger")
-            self.assertEqual(facts[0]["source_commit"], "e" * 40)
-            self.assertEqual(facts[0]["files"][0]["sha256"], hashlib.sha256(b"trigger").hexdigest())
-
-            (inputs / "declared/trigger.cpp").unlink()
-            profile.write_text(profile.read_text().replace("source/trigger.cpp", "source/missing.cpp"))
-            with self.assertRaisesRegex(SystemExit, "absent from component manifest"):
-                COMPOSE.materialize_official_source_files(profile, inputs, inputs)
-
     def test_component_compose_rejects_missing_source_member_and_payload_drift(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -171,8 +145,8 @@ class ReproducibleGuestContract(unittest.TestCase):
                 "build_root": "none",
                 "entrypoint": "scripts/run_local_component.sh",
                 "profile": "manifests/tiny-1234-profile.json",
-                "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
-                "output_manifest": "component/outputs/guest/guest-build-manifest.json",
+                "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp"],
+                "output_manifest": "component/outputs/manifest.json",
             },
         )
         self.assertEqual(profile["workload"]["name"], "tiny-1234")
@@ -218,55 +192,6 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertFalse(any("llama-completion" in source or ".gguf" in source for source in files))
         self.assertFalse(any(".gguf" in item["path"] for item in profile["source_files"]))
 
-    def test_publisher_rejects_build_manifest_from_another_guest_component(self):
-        profile = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
-        contract = json.loads((ROOT / "manifests/type2-tiny-guest-artifact-contract.json").read_text())
-        with tempfile.TemporaryDirectory() as temporary:
-            temporary_path = Path(temporary)
-            payload = temporary_path / "payload"
-            payload.mkdir()
-            (payload / "bzImage").write_bytes(b"kernel")
-            (payload / "initrd.cpio.gz").write_bytes(b"initrd")
-            profile_path = temporary_path / "profile.json"
-            contract_path = temporary_path / "contract.json"
-            build_manifest_path = temporary_path / "guest-build-manifest.json"
-            output_path = temporary_path / "manifest.json"
-            profile_path.write_text(json.dumps(profile))
-            contract_path.write_text(json.dumps(contract))
-            canonical = json.dumps(profile, sort_keys=True, separators=(",", ":")) + "\n"
-            build_manifest_path.write_text(
-                json.dumps(
-                    {
-                        "component": "type2-guest",
-                        "source_commit": "f" * 40,
-                        "profile_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
-                    }
-                )
-            )
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(ROOT / "scripts/guest_artifact.py"),
-                    "create-manifest",
-                    "--payload",
-                    str(payload),
-                    "--profile",
-                    str(profile_path),
-                    "--contract",
-                    str(contract_path),
-                    "--build-manifest",
-                    str(build_manifest_path),
-                    "--source-commit",
-                    "f" * 40,
-                    "--output",
-                    str(output_path),
-                ],
-                capture_output=True,
-                text=True,
-            )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("guest build manifest component mismatch", result.stderr)
-
     def test_kimi_and_tiny_profiles_keep_workload_payloads_separate(self):
         kimi = json.loads((ROOT / "manifests/guest-profile.json").read_text())
         tiny = json.loads((ROOT / "manifests/tiny-1234-profile.json").read_text())
@@ -293,13 +218,12 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertLess(ggml_pass, tiny)
         self.assertLess(tiny, tiny_pass)
 
-    def test_guest_materializer_and_builder_bind_ggml_trigger_to_exact_sources(self):
-        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
+    def test_guest_composer_and_builder_bind_ggml_trigger_to_exact_sources(self):
+        compose = (ROOT / "scripts/compose_component_inputs.py").read_text()
         build = (ROOT / "scripts/build_guest.sh").read_text()
-        self.assertIn("compose_component_inputs.py materialize-sources", materialize)
-        self.assertNotIn('git -C "$source_dir" archive', materialize)
-        self.assertIn('"source_files": []', materialize)
-        self.assertNotIn('placeholder', materialize)
+        self.assertIn("source_file_plan", compose)
+        self.assertIn("materialize_source_files", compose)
+        self.assertNotIn("control_repository", compose)
         self.assertIn("ggml_flash_attn_ext_trigger", build)
         self.assertIn("materialization profile SHA256 does not match build profile", build)
         self.assertIn("materialized source SHA256 differs", build)
@@ -385,20 +309,8 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("/bin/guest-workload", init)
         self.assertIn("TYPE2_GUEST_WORKLOAD_EXIT", init)
         self.assertIn("poweroff -f", init)
-        for forbidden in ("payload.ext4", "fixed_1p5b", "TYPE2_MODEL_RUN", "case ", "RUN_MODE"):
+        for forbidden in ("payload.ext4", "TYPE2_MODEL_RUN", "case ", "RUN_MODE"):
             self.assertNotIn(forbidden, init)
-
-    def test_fixed_profile_contains_direct_command_inputs(self):
-        profile = json.loads((ROOT / "manifests/model-contract-run-profile.json").read_text())
-        self.assertTrue({
-            "/usr/bin/env",
-            "/usr/bin/ls",
-            "/usr/bin/mkdir",
-            "/usr/bin/mount",
-            "/usr/bin/sync",
-            "/usr/bin/uname",
-        }.issubset(profile["userland"]))
-        self.assertNotIn("/usr/lib/x86_64-linux-gnu/libnccl.so.2", profile["userland"])
 
     def test_fixed_workload_reports_process_output_before_case_end(self):
         workload = (ROOT / "workloads/model-contract-run").read_text()
@@ -415,60 +327,6 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn("guest-process-maps", workload)
         self.assertLess(workload.index('cat "/proc/$runner_pid/maps"'), workload.index('wait "$runner_pid"'))
         self.assertNotIn("QEMU_PROFILE", workload)
-
-    def test_fixed_workload_captures_boot_scoped_cxl_resources_before_case(self):
-        profile = json.loads((ROOT / "manifests/model-contract-run-profile.json").read_text())
-        workload = (ROOT / "workloads/model-contract-run").read_text()
-        self.assertEqual(
-            profile["workload"]["component_trees"],
-            [{
-                "source": "cxlagent",
-                "install_path": "opt/cxlagent",
-                "package_manifest": "cxlagent-package-manifest.json",
-                "component": "cxlagent",
-            }],
-        )
-        self.assertIn('observation["cxl_resources"]', workload)
-        self.assertIn("/proc/sys/kernel/random/boot_id", workload)
-        self.assertIn("python3 -m cxlagent.cli resources", workload)
-        self.assertIn("--run-instance-id", workload)
-        self.assertIn("--run-binding", workload)
-        self.assertIn("manifest/files.sha256", workload)
-        self.assertIn("hashlib.sha256(actual.read_bytes()).hexdigest()", workload)
-        self.assertNotIn("sha256sum --check", workload)
-        self.assertLess(
-            workload.index("python3 -m cxlagent.cli resources"),
-            workload.index('$CASE_CONTROL begin --case'),
-        )
-        self.assertNotIn("mapping_generation", workload)
-
-    def test_fixed_contract_uses_component_owned_exact_local_entrypoint(self):
-        contract = json.loads(
-            (ROOT / "manifests/type2-fixed-1p5b-guest-artifact-contract.json").read_text()
-        )
-        self.assertEqual(
-            contract["development_execution"],
-            {
-                "build_root": "none",
-                "entrypoint": "scripts/run_local_component.sh",
-                "profile": "manifests/model-contract-run-profile.json",
-                "inputs": ["linux-cxl-type2", "cxlmemsim", "llama-cpp", "cxlagent"],
-                "output_manifest": "component/outputs/guest/guest-build-manifest.json",
-            },
-        )
-        entrypoint = (ROOT / contract["development_execution"]["entrypoint"]).read_text()
-        self.assertIn('build_guest.sh" --profile', entrypoint)
-        self.assertIn('verify_guest.sh" --profile', entrypoint)
-        self.assertIn('CXLAgent payload shape differs', entrypoint)
-        self.assertIn('cxlagent-package-manifest.json', entrypoint)
-
-    def test_materializer_can_reuse_a_verified_local_file_graph(self):
-        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
-        self.assertIn("--reuse-materialized", materialize)
-        self.assertIn("--reuse-sha256", materialize)
-        self.assertIn("reused materialization file graph SHA256 differs", materialize)
-        self.assertIn("reused materialization guest profile differs", materialize)
-        self.assertIn('item["artifact_file"] = merged[key]["artifact_file"]', materialize)
 
     def test_model_share_workload_uses_frozen_interface(self):
         workload = (ROOT / "workloads/model-share-probe").read_text()
@@ -609,87 +467,22 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertIn('if "not found" in line:', build)
         self.assertIn('declared workload file is missing from initramfs', verify)
 
-    def test_large_guest_publish_uses_canonical_metadata_without_duplicate_compression(self):
-        publish = (ROOT / "scripts/publish_guest.sh").read_text()
-        self.assertEqual(publish.count('zstd -q -T1 -3'), 1)
-        self.assertNotIn('for run in 1 2', publish)
-        self.assertIn('--mtime=@0 --owner=0 --group=0 --numeric-owner', publish)
-        self.assertIn('--pax-option=delete=atime,delete=ctime', publish)
-
-    def test_daily_publish_builds_once_then_verifies_the_complete_guest(self):
-        build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
-        self.assertEqual(build_publish.count('bash scripts/build_guest.sh'), 1)
-        self.assertEqual(build_publish.count('bash scripts/verify_guest.sh'), 1)
-        self.assertEqual(build_publish.count('--artifact-roundtrip'), 1)
-        self.assertIn("component_fresh_pull=pass", build_publish)
-
     def test_formal_initrd_uses_measured_fast_deterministic_gzip(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()
         self.assertIn('gzip -n -1 "$OUTPUT/initrd.cpio"', build)
         self.assertNotIn('gzip -n -9 "$OUTPUT/initrd.cpio"', build)
 
-    def test_artifact_roundtrip_keeps_full_fresh_pull_as_default(self):
-        pull = (ROOT / "scripts/pull_guest.sh").read_text()
-        self.assertIn('--artifact-roundtrip', pull)
-        self.assertIn('if [[ $artifact_roundtrip == 0 ]]; then', pull)
-        self.assertIn('component_artifact_roundtrip=pass', pull)
-        self.assertIn('component_fresh_pull=pass', pull)
-
-    def test_build_publish_owns_an_empty_execution_root_before_materialization(self):
-        build_publish = (ROOT / "scripts/build_publish_guest.sh").read_text()
-        self.assertIn('if [[ -e $work_root || -L $work_root ]]; then', build_publish)
-        create_root = 'mkdir -p "$work_root"'
-        self.assertIn(create_root, build_publish)
-        self.assertLess(build_publish.index(create_root), build_publish.index("bash scripts/materialize_inputs.sh"))
-        self.assertIn('--work-root "$work_root/materialize-work"', build_publish)
-
-    def test_tiny_trigger_uses_persistent_compiler_cache(self):
-        pipeline = (ROOT / ".cnb.yml").read_text()
-        self.assertIn("type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write", pipeline)
-        self.assertEqual(pipeline.count("CCACHE_DIR: /cache/type2-guest/ccache"), 4)
-
-    def test_guest_builds_use_exact_component_materialization_cache(self):
-        pipeline = (ROOT / ".cnb.yml").read_text()
-        self.assertIn(
-            "type2-guest-materialized:/cache/type2-guest/materialized:copy-on-write",
-            pipeline,
-        )
-        self.assertEqual(
-            pipeline.count("--cache-root /cache/type2-guest/materialized"),
-            4,
-        )
-        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
-        self.assertIn("component cache identity differs", materialize)
-        self.assertIn("component cache file graph differs", materialize)
-        self.assertIn('flock "$cache_lock_fd"', materialize)
-        self.assertIn('mv -T "$cache_temp" "$cache_entry"', materialize)
-
-    def test_combined_guest_event_runs_profiles_in_parallel_pipelines(self):
-        pipeline = (ROOT / ".cnb.yml").read_text()
-        combined = pipeline.split("  api_trigger_build_guest_components:\n", 1)[1]
-        combined = combined.split("  api_trigger_component_fresh_pull:\n", 1)[0]
-        pipeline_names = [
-            line for line in combined.splitlines()
-            if line.startswith("    - name: build ")
-        ]
-        self.assertEqual(len(pipeline_names), 2)
-        self.assertIn("    - name: build formal Type-2 guest\n", combined)
-        self.assertIn("    - name: build minute-scale Type-2 guest\n", combined)
-        self.assertEqual(combined.count("formal-guest-candidate"), 1)
-        self.assertEqual(combined.count("tiny-guest-candidate"), 1)
-
     def test_guest_entrypoints_require_explicit_profile_and_contract(self):
         build = (ROOT / "scripts/build_guest.sh").read_text()
         verify = (ROOT / "scripts/verify_guest.sh").read_text()
-        materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()
-        publish = (ROOT / "scripts/publish_guest.sh").read_text()
-        pull = (ROOT / "scripts/pull_guest.sh").read_text()
-        for script in (build, verify, materialize, publish, pull):
+        cnb = (ROOT / "scripts/run_cnb_component.sh").read_text()
+        for script in (build, verify):
             self.assertIn("--profile", script)
             self.assertIn("--hint", script)
-        for script in (publish, pull):
-            self.assertIn("--contract", script)
-        self.assertIn("--output-name", publish)
+        self.assertIn("CONTRACT PROFILE OUTPUT_NAME", cnb)
+        self.assertIn("workspace artifact restore", cnb)
+        self.assertIn("workspace run-component", cnb)
+        self.assertIn("workspace artifact publish", cnb)
 
 
 if __name__ == "__main__":

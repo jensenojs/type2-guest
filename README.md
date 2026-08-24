@@ -123,17 +123,16 @@ cxl-lab current run manifest
 
 ```text
 guest profile
-  + linux component execution
-  + cxlmemsim component execution
-  + llama component execution
+  + profile-declared standard component products
                     |
                     v
-       compose_component_inputs.py ----------+
-                                             |
-cxlagent component output -------------------+-- run_local_component.sh
-                                               |
-                                               v
-                                  guest manifest + bzImage + initrd
+       compose_component_inputs.py
+                    |
+                    v
+       run_local_component.sh
+                    |
+                    v
+       outputs/manifest.json + outputs/payload/
                                                |
                                                | type2-guest execution.json
                                                v
@@ -146,29 +145,29 @@ qemu execution + concordia execution + cxlmemsim server execution
                                       experiment compose/run/collect
 ```
 
-[`cxl-lab workspace run-component`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/scripts/workspace/AGENTS.md)会对合同声明的`--input-execution NAME=execution.json`重新核对terminal manifest后再挂载payload。调用者不需要也不允许从execution中手抄宿主payload路径。
+[`cxl-lab control workspace run-component`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/control/workspace/AGENTS.md)核对合同声明的标准产品后挂载payload。调用者不从execution中手抄宿主payload路径。
 
-本仓[`type2-tiny-guest-artifact-contract.json`](manifests/type2-tiny-guest-artifact-contract.json)与[`type2-fixed-1p5b-guest-artifact-contract.json`](manifests/type2-fixed-1p5b-guest-artifact-contract.json)声明[`scripts/run_local_component.sh`](scripts/run_local_component.sh)和四个输入：`linux-cxl-type2`、`cxlmemsim`、`llama-cpp`与`cxlagent`。前三个输入由[`scripts/compose_component_inputs.py`](scripts/compose_component_inputs.py)消费各自terminal manifest与payload；上游identity变化只使依赖它的guest execution失效。调用者不能用手工payload路径绕过terminal状态与manifest复验。
+本仓Formal与Tiny两个artifact contract都声明[`scripts/run_local_component.sh`](scripts/run_local_component.sh)、各自profile的精确输入集合和统一的`component/outputs/manifest.json`终点。Formal比Tiny多一个Concordia输入；Tiny没有ambient `cxlagent`。[`scripts/compose_component_inputs.py`](scripts/compose_component_inputs.py)消费每个输入的`outputs/manifest.json + outputs/payload/`，上游identity变化只使依赖它的Guest execution失效。
 
-`--execution-root`必须是不存在的绝对路径，`--cache-root`必须已经存在；当前合同没有持久native build tree，cache只服务组装过程中可复用的编译对象。完整参数以从`cxl-lab`执行的`uv run python scripts/harness.py workspace run-component --help`为准。
+`--execution-root`必须是不存在的绝对路径，`--cache-root`必须已经存在；当前合同没有持久native build tree，cache只服务组装过程中可复用的编译对象。完整参数以`python -m control workspace run-component --help`为准。
 
-组装成功证明四个声明输入形成了可验证的guest文件图。它不证明QEMU启动、Type-2 discovery、CUDA数值、Kimi correctness或TPS。合同声明的execution缺失、失败或不完整时，workspace owner在启动组装容器前直接失败，不选择旧pass、不搜索宿主文件、不自动改用OCI。
+组装成功证明当前profile声明的输入形成了可验证的Guest文件图。它不证明QEMU启动、Type-2 discovery、CUDA数值、Kimi correctness或TPS。合同输入缺失或产品不完整时，workspace owner在启动组装容器前直接失败，不选择旧pass、不搜索宿主文件、不自动改用其他来源。
 
 ## guest profile 的身份合同
 
-`guest-profile.json`拥有进入guest文件图的组件身份。每个`inputs.<name>`同时声明控制仓身份和制品身份：`control_commit`固定含descriptor与artifact contract的提交，`artifact`固定repository、digest、source commit及各SHA256事实。
+`guest-profile.json`和`tiny-1234-profile.json`拥有进入各自Guest文件图的组件身份。每个`inputs.<name>`只含一个六字段`artifact`。Git控制提交、manifest路径、cache和puller不重复进入consumer profile。
 
-两道独立闸门让这个声明不能只停留在run侧：
+恢复与组装有两道相邻闸门：
 
 ```text
-materialize_inputs.sh
-  → control_commit中的in-repo descriptor与profile artifact逐字段相等
+control workspace artifact restore
+  → digest、manifest、archive与完整payload文件图等于profile artifact
 
-pull_guest.sh
-  → OCI制品内manifest.build.toolchain_image与当前artifact contract相等
+compose_component_inputs.py
+  → 标准产品的component、source identity与文件图等于Guest声明
 ```
 
-第一道闸门拒绝控制仓声明与profile漂移；第二道闸门拒绝由不同工具链烘焙出的guest。run manifest声明的组件身份只决定运行任务的输入，不能替换已经写入initramfs的shim、llama或其动态库。变更这些组件时，必须先repin guest profile，再重建并发布guest，最后让run引用新的guest制品。
+第一道闸门由业务无关的artifact owner执行，第二道由Guest composer执行。run manifest声明的组件身份只决定运行任务的输入，不能替换已经写入initramfs的shim、llama或其动态库。变更这些组件时，必须先repin Guest profile，再重建并发布Guest，最后让run引用新的Guest制品。
 
 2026-08-10的工具链GC事故曾两次暴露这条边界：只替换run侧组件制品没有改变guest内旧字节；profile repin后重新构建的guest才进入终审通过链。失败链和终审签署见[`cxl-lab/docs/evidence`](https://cnb.cool/gevico.online/jensen/cxl-lab/-/blob/main/docs/evidence/kimi-same-vm-paired-acceptance-v4-cnb-a2o-1jvlac414.md)。
 
@@ -197,7 +196,7 @@ build_guest.sh
   -> /bin/ggml-flash-attn-ext-trigger in initrd
 ```
 
-`materialize_inputs.sh`从已经fresh-pull并按producer manifest验证的component payload复制`source_files`，把producer source commit以及每个复制文件的路径、大小和SHA256写进`materialization.json`。本地development assembly使用同一个`compose_component_inputs.py`选择和复制这些成员。`build_guest.sh`重新核对profile hash、source commit、路径、大小和SHA256后才编译；`verify_guest.sh`要求声明的trigger实际存在于解包后的initrd。这样guest运行时不会依赖某个未声明的主机checkout或头文件目录。
+`compose_component_inputs.py`从已经由generic owner验证的component payload复制`source_files`，把producer source commit以及每个复制文件的路径、大小和SHA256写进`materialization.json`。`build_guest.sh`重新核对profile hash、source commit、路径、大小和SHA256后才编译；`verify_guest.sh`要求声明的trigger实际存在于解包后的initrd。Guest运行时不依赖未声明的主机checkout或头文件目录。
 
 运行任务在同一case epoch中保持以下顺序：
 
@@ -282,4 +281,4 @@ Kimi模型由`cxl-models`恢复为task级普通文件视图，再以只读virtio
 
 [`scripts/AGENTS.md`](scripts/AGENTS.md)说明组装、验证、发布和恢复入口，`docs/evidence/`记录真实build与run。source probe只证明源码checkout，guest build只证明文件图，fresh-pull只证明OCI可以按digest恢复。QEMU启动、Type-2 discovery、tiny数值结果、Kimi paired correctness与TPS由`cxl-lab`中的独立run和result证明。
 
-历史fixed-1.5B opaque seed保留为迁移oracle；它与可重建guest使用不同输入合同。
+历史fixed-1.5B opaque seed只保留在`docs/evidence/`的迁移记录中。当前代码、profile、artifact contract和CNB event都不再消费它。

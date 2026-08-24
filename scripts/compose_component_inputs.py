@@ -260,29 +260,6 @@ def compose(profile_path: Path, bindings: list[str], output: Path, effective_pro
     )
 
 
-def adopt(name: str, payload: Path, guest_manifest_path: Path, output: Path) -> None:
-    if output.exists() or output.is_symlink():
-        fail(f"output already exists: {output}")
-    if not payload.is_dir() or payload.is_symlink():
-        fail(f"payload must be a real directory: {payload}")
-    guest_manifest = json.loads(guest_manifest_path.read_text())
-    materialization = guest_manifest.get("materialization")
-    if not isinstance(materialization, dict):
-        fail("guest manifest has no materialization identity")
-    component = materialization.get("inputs", {}).get(name)
-    if not isinstance(component, dict) or not isinstance(component.get("artifact"), dict):
-        fail(f"guest manifest has no exact component identity: {name}")
-    identity = component["artifact"]
-    output.mkdir(parents=True)
-    shutil.copytree(payload, output / "payload", symlinks=True)
-    manifest = {
-        "component": name,
-        "files": file_facts(output / "payload"),
-        "source": {"official_artifact": identity},
-    }
-    (output / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -291,11 +268,6 @@ def main() -> None:
     compose_parser.add_argument("--component", action="append", default=[])
     compose_parser.add_argument("--output", type=Path, required=True)
     compose_parser.add_argument("--effective-profile", type=Path, required=True)
-    adopt_parser = subparsers.add_parser("adopt")
-    adopt_parser.add_argument("--component", required=True)
-    adopt_parser.add_argument("--payload", type=Path, required=True)
-    adopt_parser.add_argument("--guest-manifest", type=Path, required=True)
-    adopt_parser.add_argument("--output", type=Path, required=True)
     sources_parser = subparsers.add_parser("materialize-sources")
     sources_parser.add_argument("--profile", type=Path, required=True)
     sources_parser.add_argument("--inputs", type=Path, required=True)
@@ -307,13 +279,6 @@ def main() -> None:
             args.component,
             args.output.resolve(),
             args.effective_profile.resolve(),
-        )
-    elif args.command == "adopt":
-        adopt(
-            args.component,
-            args.payload.resolve(strict=True),
-            args.guest_manifest.resolve(strict=True),
-            args.output.resolve(),
         )
     else:
         facts_out = args.facts_out.resolve()

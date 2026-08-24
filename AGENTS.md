@@ -67,8 +67,8 @@ linux execution + cxlmemsim execution + llama execution
                          |
 cxlagent component-output ---------------------+
                                                 v
-                             build_guest.sh -> verify_guest.sh
-  -> guest component-output
+              build_guest.sh -> verify_guest.sh
+  -> component manifest + payload
   -> cxl-lab InputSet
 ```
 
@@ -76,7 +76,7 @@ cxlagent component-output ---------------------+
 
 ## Build Boundary
 
-`scripts/build_guest.sh`只接受已经按profile materialize的输入目录和空输出目录。它执行：
+`scripts/build_guest.sh`只接受已经按profile materialize的输入目录和空输出目录。开发入口在完整验证后把这份guest文件图包装为标准component `manifest.json + payload/`；下游只通过该边界进入InputSet。它执行：
 
 ```text
 正式kernel + 正式guest shim

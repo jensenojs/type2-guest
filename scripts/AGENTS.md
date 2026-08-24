@@ -53,6 +53,8 @@ pull_seed.sh
 
 本地级联由`cxl-lab workspace run-component`协调：artifact contract声明`linux-cxl-type2`、`cxlmemsim`、`llama-cpp`与`cxlagent`。workspace owner复验每个`--input-execution`的terminal状态，`run_local_component.sh`再调用`compose_component_inputs.py`复验前三个组件的manifest、source identity与payload文件图；CXLAgent按自身package manifest复验。调用者从execution JSON手抄payload路径、绕过terminal状态或混用旧pass，都会破坏级联身份，禁止这样调用。
 
+`run_local_component.sh`在`outputs/payload/`中构建并验证guest文件图，再用`guest_artifact.py create-manifest`写唯一`outputs/manifest.json`。`control workspace run-component`原样交付该manifest与payload actual；脚本不再产生仅供本地读取的第二种terminal shape。
+
 ## Input and Output Rules
 
 - `build_guest.sh`、`verify_guest.sh`、`guest_artifact.py`和`seed_artifact.py`不得访问网络。`materialize_inputs.sh`是组件Git与OCI输入边界，只能访问profile声明的private sibling repository并调用上游pull入口。

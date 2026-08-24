@@ -88,7 +88,7 @@ for name in "${declaration[@]:1}"; do
 done
 
 "${run[@]}"
-python -m control workspace artifact publish \
+python -m control cnb job publish-component-candidate \
     --execution "$EXECUTION/execution.json" \
     --container-runtime docker \
     --output-name "$OUTPUT_NAME"

@@ -11,7 +11,7 @@ profile artifact identities
   -> compose_component_inputs.py
   -> build_guest.sh
   -> verify_guest.sh
-  -> control.workspace artifact publish + digest fresh restore
+  -> control cnb job publish-component-candidate + generic digest fresh restore
 ```
 
 artifact restore、archive安全、OCI传输、candidate和fresh restore属于已安装的通用control。Guest脚本只拥有profile声明怎样组成initramfs。这里不得重新实现ORAS、artifact manifest、Git clone、askpass、component cache或producer puller。
@@ -20,7 +20,7 @@ artifact restore、archive安全、OCI传输、candidate和fresh restore属于�
 
 `run_local_component.sh`是Formal与Tiny共用的组件入口。调用者传入profile以及合同声明的每个`NAME=OUTPUTS`标准产品；`compose_component_inputs.py`要求输入集合与profile完全相等，并复验每个manifest、source identity和payload文件图。入口随后调用build与verify，原始payload写入`component/outputs/payload/`；generic component owner在相邻位置写唯一的`component/outputs/manifest.json`。
 
-`run_cnb_component.sh CONTRACT PROFILE OUTPUT_NAME`是CNB业务叶子。它把profile中每个六字段artifact交给generic restore，将返回的manifest与payload排成标准product，再调用generic run-component与artifact publish。它不解析archive、不克隆上游仓库、不选择默认profile，也不判断candidate是否晋升。
+`run_cnb_component.sh CONTRACT PROFILE OUTPUT_NAME`是CNB业务叶子。它把profile中每个六字段artifact交给generic restore，将返回的manifest与payload排成标准product，再调用generic run-component和CNB candidate发布入口。该入口委托同一个artifact owner并只添加provider framing。脚本不解析archive、不克隆上游仓库、不选择默认profile，也不判断candidate是否晋升。
 
 `build_guest.sh`消费已经compose的输入目录、effective profile和空输出目录，生成`bzImage`、`initrd.cpio.gz`与`guest-build-manifest.json`。`verify_guest.sh`重算输出hash，解包并核对完整initramfs文件图、`/init`、单一workload与guest shim。`write_newc.py`按规范化路径分配稳定inode并写固定uid、gid和mtime。
 

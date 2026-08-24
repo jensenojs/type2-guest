@@ -14,9 +14,7 @@ readonly RUN_MOUNT=/mnt/paired-run
 readonly MODEL_MOUNT=/mnt/model-supply
 readonly MODEL_SUPPLY_FILE=$MODEL_MOUNT/model-supply.bin
 readonly LOADER_AUDIT=/lib/libcxl-loader-audit.so
-readonly CASE_CONTROL=/bin/cxl-gpu-case
 
-binding=
 cublas_registration_expected=
 cublas_module_corpus_expected=
 cublas_gdb_sync=0
@@ -24,7 +22,6 @@ cxl_mem_active_gate=0
 cxl_model_supply_probe=0
 for parameter in $(cat /proc/cmdline); do
     case "$parameter" in
-        cxl_tiny_binding=*) binding=${parameter#cxl_tiny_binding=} ;;
         cxl_cublas_registration_expected=*)
             cublas_registration_expected=${parameter#cxl_cublas_registration_expected=} ;;
         cxl_cublas_module_corpus_expected=*)
@@ -35,10 +32,6 @@ for parameter in $(cat /proc/cmdline); do
             cxl_model_supply_probe=${parameter#cxl_model_supply_probe=} ;;
     esac
 done
-[[ $binding =~ ^[1-9][0-9]*$ ]] || {
-    printf '%s\n' 'tiny_probe=fail reason=missing-or-invalid-cxl-tiny-binding' >&2
-    finish 1
-}
 if [[ -n $cublas_registration_expected ]]; then
     probe_name=cuda_init_suite
     [[ $cublas_registration_expected =~ ^[1-9][0-9]*$ ]] || {
@@ -102,14 +95,6 @@ readonly AUDIT_DIR=$RUN_MOUNT/cases/tiny/logs/loader-audit
 mkdir -p "$AUDIT_DIR"
 readonly MODULE_CORPUS_ROOT=$RUN_MOUNT/module-corpus
 
-begin_ack=$(/bin/cxl-gpu-case begin --case baseline --binding "$binding")
-printf '%s\n' "$begin_ack"
-[[ $begin_ack =~ ^cxl_gpu_case=begin\ status=pass\ protocol=1\ case=baseline\ epoch=([1-9][0-9]*)\ first_sequence=[0-9]+\ binding=${binding}\ config_binding=([1-9][0-9]*)$ ]] || {
-    printf '%s\n' 'tiny_probe=fail reason=malformed-case-begin-ack' >&2
-    finish 1
-}
-epoch=${BASH_REMATCH[1]}
-
 if [[ $cxl_model_supply_probe == 0 ]]; then
     if LD_AUDIT="$LOADER_AUDIT" CXL_LOADER_AUDIT_DIR="$AUDIT_DIR" CXL_CUDA_API_PROVENANCE=1 CXL_CUDA_DEBUG=1 \
         /bin/cuda-runtime-dlopen-kernel-probe /lib/libbatch_copy_probe.so; then
@@ -131,13 +116,6 @@ if [[ $cxl_mem_active_gate == 1 ]]; then
     else
         gate_exit=$?
         printf 'cxl_mem_active_gate=fail rc=%s\n' "$gate_exit" >&2
-        # Close the already-open formal case so QEMU records the failed
-        # producer boundary and performs its normal cleanup before shutdown.
-        gate_end_ack=$("$CASE_CONTROL" end \
-            --epoch "$epoch" \
-            --application-exit "$gate_exit" \
-            --binding "$binding" || true)
-        printf '%s\n' "$gate_end_ack"
         finish "$gate_exit"
     fi
 fi
@@ -219,12 +197,6 @@ audit_files=("$AUDIT_DIR"/*.jsonl)
     finish 1
 }
 
-end_ack=$(/bin/cxl-gpu-case end --epoch "$epoch" --application-exit "$application_exit" --binding "$binding")
-printf '%s\n' "$end_ack"
-[[ $end_ack =~ ^cxl_gpu_case=end\ status=pass\ protocol=1\ epoch=${epoch}\ last_sequence=[0-9]+\ concordia_status=[0-9]+\ reset_status=[0-9]+\ application_exit=${application_exit}\ binding=${binding}$ ]] || {
-    printf '%s\n' 'tiny_probe=fail reason=malformed-case-end-ack' >&2
-    finish 1
-}
 [[ $application_exit -eq 0 ]] || finish "$application_exit"
 
 printf '%s_probe=pass\n' "$probe_name"

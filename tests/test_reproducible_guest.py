@@ -178,7 +178,6 @@ class ReproducibleGuestContract(unittest.TestCase):
         self.assertEqual(profile["workload"]["name"], "tiny-1234")
         self.assertEqual(set(profile["inputs"]), {"cxlmemsim", "linux-cxl-type2", "llama-cpp"})
         files = {item["source"]: item["install_path"] for item in profile["workload"]["files"]}
-        self.assertEqual(files["cxlmemsim/guest/cxl-gpu-case"], "bin/cxl-gpu-case")
         self.assertEqual(
             files["cxlmemsim/guest/cuda-runtime-dlopen-kernel-probe"],
             "bin/cuda-runtime-dlopen-kernel-probe",
@@ -288,13 +287,11 @@ class ReproducibleGuestContract(unittest.TestCase):
         ggml_pass = workload.index("'ggml_probe=pass'")
         tiny = workload.index("/lib/libtiny_cuda.so", ggml)
         tiny_pass = workload.index("'tiny_probe=pass'")
-        case_end = workload.index("cxl-gpu-case end")
         self.assertLess(cublas, cublas_pass)
         self.assertLess(cublas_pass, ggml)
         self.assertLess(ggml, ggml_pass)
         self.assertLess(ggml_pass, tiny)
         self.assertLess(tiny, tiny_pass)
-        self.assertLess(tiny_pass, case_end)
 
     def test_guest_materializer_and_builder_bind_ggml_trigger_to_exact_sources(self):
         materialize = (ROOT / "scripts/materialize_inputs.sh").read_text()

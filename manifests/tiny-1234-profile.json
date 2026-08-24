@@ -6,10 +6,6 @@
     "install_path": "bin/guest-workload",
     "files": [
       {
-        "source": "cxlmemsim/guest/cxl-gpu-case",
-        "install_path": "bin/cxl-gpu-case"
-      },
-      {
         "source": "cxlmemsim/guest/cxl-mem-active-gate",
         "install_path": "bin/cxl-mem-active-gate"
       },

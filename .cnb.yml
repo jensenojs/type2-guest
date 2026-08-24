@@ -4,7 +4,7 @@
   lfs: false
 
 .type2-guest-component-tools: &type2-guest-component-tools
-  image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:2adcd8150d130ae26176be1130e762cef774866e83a4f5268d4519209205456a
+  image: docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:7439046c51515bbdd41d2102643b424d9b248ae9ea0bebe89e474636768e3b9e
   volumes:
     - type2-guest-ccache:/cache/type2-guest/ccache:copy-on-write
 

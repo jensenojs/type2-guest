@@ -1,0 +1,117 @@
+{
+  "component": "type2-model-guest",
+  "workload": {
+    "name": "model-contract-run",
+    "source": "workloads/model-contract-run",
+    "install_path": "bin/guest-workload",
+    "files": [
+      {
+        "source": "cxlmemsim/guest/cxl-gpu-case",
+        "install_path": "bin/cxl-gpu-case"
+      },
+      {
+        "source": "llama-cpp/bin/llama-completion",
+        "install_path": "opt/llama/bin/llama-completion"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-base.so.0",
+        "install_path": "opt/llama/bin/libggml-base.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cpu.so.0",
+        "install_path": "opt/llama/bin/libggml-cpu.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml-cuda.so.0",
+        "install_path": "opt/llama/bin/libggml-cuda.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libggml.so.0",
+        "install_path": "opt/llama/bin/libggml.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama-common.so.0",
+        "install_path": "opt/llama/bin/libllama-common.so.0"
+      },
+      {
+        "source": "llama-cpp/bin/libllama.so.0",
+        "install_path": "opt/llama/bin/libllama.so.0"
+      }
+    ],
+    "local_files": [
+      {
+        "source": "workloads/guest_wait_state.py",
+        "install_path": "bin/guest-wait-state"
+      }
+    ]
+  },
+  "inputs": {
+    "linux-cxl-type2": {
+      "artifact": {
+        "archive_sha256": "9a3629a52b31a49d2102328955f53ab70bcb7dbed0911c9a3b1fc618124a87fe",
+        "digest": "sha256:71938cb7adae4d28311af5e960520f8c3a42e4b8b5b13425b03c10f6b0182388",
+        "manifest_sha256": "0368ceb7b34ae29ff5be06d5002ce7507bd5b48e755bf6ea79fd5493c20e90c7",
+        "profile_sha256": "ec7af819364d269a07e30fb8f6e14885a16502679754917ea12f28be8d70bab5",
+        "repository": "docker.cnb.cool/gevico.online/jensen/linux-cxl-type2",
+        "source_commit": "8124a7248a84b9e41c8ad2a935e596ad114afed1"
+      }
+    },
+    "cxlmemsim": {
+      "artifact": {
+        "archive_sha256": "687cdf501ef5b66626e1765781314ba76543987fd70f617b8589157593d08257",
+        "digest": "sha256:ada33e9fcd60e9c3ea898182b68908d1c4c74380f15a9e189236b583b85f5d02",
+        "manifest_sha256": "81deeb9d88aba86bba9e2764ef943d6c98681196102412e629486c18b50c6035",
+        "profile_sha256": "32466e580cc616f236d929cb7a9e1d0fd10232cae1cc2dac30bfa0833bc03d74",
+        "repository": "docker.cnb.cool/gevico.online/jensen/cxlmemsim",
+        "source_commit": "70d36eb8a9561d371cfda46f361fc9890f4bd7f5"
+      }
+    },
+    "llama-cpp": {
+      "artifact": {
+        "archive_sha256": "4023951094b2f9170b0db0f93318561e984d1f806f4ab12916e415ea612d1959",
+        "digest": "sha256:e1daeaf01830fd4644f7add08df07c534d99f39382a07108ddd041296ab71609",
+        "manifest_sha256": "ad2dc45d7dfb61656fcd59e68d4cab2fa1e9c7ef506859d6e68b0a42163f9ce4",
+        "profile_sha256": "0bb405dc19012641bcbd9fd0a33eb08022ab36d98af5ae54dacb4ff0c8edd376",
+        "repository": "docker.cnb.cool/gevico.online/jensen/llama-cpp",
+        "source_commit": "ecbe4df65808d5ffa8bd76943f7da494ad4f6a45"
+      }
+    }
+  },
+  "userland": [
+    "/bin/bash",
+    "/usr/bin/basename",
+    "/usr/bin/cat",
+    "/usr/bin/cp",
+    "/usr/bin/date",
+    "/usr/bin/dmesg",
+    "/usr/bin/dirname",
+    "/usr/bin/env",
+    "/usr/bin/grep",
+    "/usr/bin/ls",
+    "/usr/bin/mkdir",
+    "/usr/bin/mount",
+    "/usr/bin/python3",
+    "/usr/bin/rm",
+    "/usr/bin/stat",
+    "/usr/bin/sync",
+    "/usr/bin/tail",
+    "/usr/bin/touch",
+    "/usr/bin/timeout",
+    "/usr/bin/uname",
+    "/usr/local/cuda/lib64/libcudart.so.12",
+    "/usr/local/cuda/lib64/libcublas.so.12",
+    "/usr/local/cuda/lib64/libcublasLt.so.12"
+  ],
+  "outputs": [
+    {
+      "path": "bzImage",
+      "type": "file",
+      "mode": "0644"
+    },
+    {
+      "path": "initrd.cpio.gz",
+      "type": "file",
+      "mode": "0644"
+    }
+  ]
+}

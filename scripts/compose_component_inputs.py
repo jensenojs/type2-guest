@@ -32,6 +32,33 @@ def canonical_sha256(value: object) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def link_tree(source: Path, target: Path) -> None:
+    """Materialize a payload tree by hardlinking files.
+
+    Component payloads are immutable digest-identified products, so the
+    composed tree shares inodes with the anchored inputs instead of paying a
+    second full copy per execution. Symlinks are recreated as symlinks;
+    hardlink failure (for example a cross-device mount) falls back to copy2.
+    """
+    target.mkdir()
+    for item in sorted(source.rglob("*"), key=lambda path: path.relative_to(source).as_posix()):
+        relative = item.relative_to(source)
+        destination = target / relative
+        metadata = item.lstat()
+        if stat.S_ISDIR(metadata.st_mode):
+            destination.mkdir(mode=stat.S_IMODE(metadata.st_mode))
+            continue
+        if stat.S_ISLNK(metadata.st_mode):
+            destination.symlink_to(os.readlink(item))
+            continue
+        if not stat.S_ISREG(metadata.st_mode):
+            fail(f"component payload contains an unsupported node: {relative}")
+        try:
+            os.link(item, destination)
+        except OSError:
+            shutil.copy2(item, destination)
+
+
 def file_facts(root: Path) -> list[dict[str, object]]:
     facts: list[dict[str, object]] = []
     for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()):
@@ -212,7 +239,7 @@ def compose(profile_path: Path, bindings: list[str], output: Path, effective_pro
     source_plans = source_file_plan(profile, identities)
     output.mkdir(parents=True)
     for name in sorted(payloads):
-        shutil.copytree(payloads[name], output / name, symlinks=True)
+        link_tree(payloads[name], output / name)
     source_files = materialize_source_files(source_plans, payloads, output, identities)
     effective = dict(profile)
     effective["inputs"] = {

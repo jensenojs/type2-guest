@@ -1,0 +1,17 @@
+{
+  "component": "type2-model-guest",
+  "source_repository": "https://cnb.cool/gevico.online/jensen/type2-guest.git",
+  "artifact_repository": "docker.cnb.cool/gevico.online/jensen/type2-guest/type2-model-guest",
+  "toolchain_image": "docker.cnb.cool/gevico.online/jensen/cxl-lab@sha256:7d8a2483ef3e104213cb4dba76f49536100645e58ac1987eb17b61f2b4f158eb",
+  "development_execution": {
+    "build_root": "none",
+    "entrypoint": "scripts/run_local_component.sh",
+    "profile": "manifests/model-contract-run-profile.json",
+    "inputs": [
+      "linux-cxl-type2",
+      "cxlmemsim",
+      "llama-cpp"
+    ],
+    "output_manifest": "component/outputs/manifest.json"
+  }
+}

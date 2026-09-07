@@ -81,7 +81,7 @@ profile-declared standard component products
 
 这个组合形状用于在完整Kimi之前重放共享CUDA初始化和基础计算边界。它不读取Kimi模型，也不证明模型解析、真实Kimi tensor placement、Kimi kernel集合、paired隔离或输出一致。输入计数必须来自exact ELF collector；workload不自行猜测或计算该值。对应run spec、verifier、result发布和正式任务入口由cxl-lab拥有。
 
-`workloads/model-contract-run`保留为未晋升的Sweep研究源码。它没有当前profile、artifact contract或CNB event，不能被当作长期Guest产品。后续确有研究需求时，从一个明确workflow重新声明输入和正确性合同，不恢复fixed-name兼容路径。
+`workloads/model-contract-run`是cxl-lab Bootstrap使用的正式Sweep Guest workload。它的profile和artifact contract分别由本仓的`manifests/model-contract-run-profile.json`与`manifests/type2-model-guest-artifact-contract.json`拥有；cxl-lab Task只选择`type2-model-guest`组件，不维护这些组件内部文件。该workload不包含模型文件，模型仍由cxl-lab按本轮sealed input只读挂载。
 
 ## Correctness Boundary
 

@@ -12,6 +12,7 @@ for path in \
     AGENTS.md README.md \
     docs/specs/reproducible-guest.md \
     manifests/artifact-contract.json manifests/guest-profile.json \
+    manifests/type2-model-guest-artifact-contract.json manifests/model-contract-run-profile.json \
     manifests/type2-tiny-guest-artifact-contract.json manifests/tiny-1234-profile.json \
     rootfs/init rootfs/guest_poweroff.c workloads/model-contract-run workloads/guest_wait_state.py \
     workloads/model-share-probe workloads/tiny-1234 \
@@ -23,6 +24,8 @@ done
 
 python3 -m json.tool "$ROOT/manifests/artifact-contract.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/guest-profile.json" >/dev/null
+python3 -m json.tool "$ROOT/manifests/type2-model-guest-artifact-contract.json" >/dev/null
+python3 -m json.tool "$ROOT/manifests/model-contract-run-profile.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/type2-tiny-guest-artifact-contract.json" >/dev/null
 python3 -m json.tool "$ROOT/manifests/tiny-1234-profile.json" >/dev/null
 for script in build_guest.sh run_cnb_component.sh run_local_component.sh verify_guest.sh verify_source_checkout.sh; do
